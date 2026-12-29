@@ -98,6 +98,7 @@ from .schemas import (
 from .security import (
     authorize_api_request,
     blocked_ai_profile_ids,
+    check_api_rate_limit,
     check_external_ai_guard,
     get_token,
     is_allowed_host,
@@ -380,6 +381,15 @@ async def auth_middleware(request: Request, call_next):
                 content={"error": {"code": err_code, "message": err_msg}},
             )
         if auth_ctx is not None:
+            rl_ok, rl_retry = check_api_rate_limit(
+                auth_ctx.token_id or ("master" if auth_ctx.is_master else "anon")
+            )
+            if not rl_ok:
+                return JSONResponse(
+                    status_code=429,
+                    content={"error": {"code": "RATE_LIMITED", "message": "API 请求频率超限，请稍后重试"}},
+                    headers={"Retry-After": str(rl_retry)},
+                )
             request.state.auth = auth_ctx
             json_body = None
             needs_body_profile_check = (

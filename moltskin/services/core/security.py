@@ -175,6 +175,33 @@ _LAST_USED_TOUCH_LOCK = threading.Lock()
 _LAST_USED_TOUCH: dict[str, float] = {}
 _LAST_USED_TOUCH_INTERVAL_S = 60.0
 
+_RATE_LIMIT_LOCK = threading.Lock()
+_RATE_LIMIT_BUCKETS: dict[str, list[int]] = {}
+_RATE_LIMIT_MAX_KEYS = 4096
+
+
+def check_api_rate_limit(key: str) -> tuple[bool, int]:
+    """Fixed one-minute request window per caller key; returns (allowed, retry_after_seconds)."""
+    try:
+        limit = int(db.get_setting("api_rate_limit_per_minute", 3600))
+    except (TypeError, ValueError):
+        limit = 3600
+    if limit <= 0:
+        return True, 0
+    minute = int(time.time() // 60)
+    with _RATE_LIMIT_LOCK:
+        if len(_RATE_LIMIT_BUCKETS) > _RATE_LIMIT_MAX_KEYS:
+            for stale_key in [k for k, v in _RATE_LIMIT_BUCKETS.items() if v[0] < minute - 1]:
+                del _RATE_LIMIT_BUCKETS[stale_key]
+        bucket = _RATE_LIMIT_BUCKETS.get(key)
+        if bucket is None or bucket[0] != minute:
+            bucket = [minute, 0]
+            _RATE_LIMIT_BUCKETS[key] = bucket
+        bucket[1] += 1
+        if bucket[1] > limit:
+            return False, max(1, 60 - int(time.time()) % 60)
+    return True, 0
+
 
 def _db_identity_key() -> tuple[str, int, int]:
     try:
