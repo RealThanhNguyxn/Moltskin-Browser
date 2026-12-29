@@ -184,7 +184,7 @@ def check_api_rate_limit(key: str) -> tuple[bool, int]:
     """Fixed one-minute request window per caller key; returns (allowed, retry_after_seconds)."""
     try:
         limit = int(db.get_setting("api_rate_limit_per_minute", 3600))
-    except (TypeError, ValueError):
+    except Exception:  # noqa: BLE001 - fail open to the default while the settings DB is unavailable
         limit = 3600
     if limit <= 0:
         return True, 0

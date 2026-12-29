@@ -58,7 +58,7 @@ def _check_free_disk(profile_dir: Path) -> None:
     """Refuse launches below the configured free-disk watermark (min_free_disk_gb, 0 = off)."""
     try:
         min_free_gb = float(db.get_setting("min_free_disk_gb", 0) or 0)
-    except (TypeError, ValueError):
+    except Exception:  # noqa: BLE001 - skip the guard while the settings DB is unavailable
         min_free_gb = 0.0
     if min_free_gb <= 0:
         return
