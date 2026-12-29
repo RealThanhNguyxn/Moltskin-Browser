@@ -7,6 +7,7 @@ import math
 import os
 from pathlib import Path
 import re
+import shutil
 import sqlite3
 from typing import Any
 
@@ -598,5 +599,39 @@ def _dir_size_bytes(path: Path) -> int:
     except OSError:
         pass
     return total
+
+
+def clear_stopped_profiles_cache(
+    profile_ids: set[str] | None, *, skip_ids: frozenset[str] = frozenset()
+) -> dict[str, Any]:
+    """Delete disposable Chromium disk caches for stopped profiles; cookies and logins are preserved."""
+    with db.session() as conn:
+        rows = conn.execute("SELECT id, name, status, user_data_dir FROM profiles").fetchall()
+    cleaned_profiles = 0
+    skipped_running = 0
+    freed_bytes = 0
+    for r in rows:
+        if r["id"] in skip_ids:
+            continue
+        if profile_ids is not None and r["id"] not in profile_ids:
+            continue
+        if r["status"] in ("running", "starting"):
+            skipped_running += 1
+            continue
+        udir = Path(r["user_data_dir"] or "")
+        if not udir.is_dir():
+            continue
+        for rel in _SAFE_CACHE_RELPATHS:
+            target_dir = udir.joinpath(*rel)
+            if target_dir.is_dir():
+                freed_bytes += _dir_size_bytes(target_dir)
+                shutil.rmtree(target_dir, ignore_errors=True)
+        cleaned_profiles += 1
+    return {
+        "cleaned_profiles": cleaned_profiles,
+        "skipped_running": skipped_running,
+        "freed_bytes": freed_bytes,
+        "freed_mb": round(freed_bytes / (1024 * 1024), 2),
+    }
 
 

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from pathlib import Path
 import re
-import shutil
 from typing import Any
 
 from fastapi import APIRouter, Body, HTTPException, Request
@@ -26,10 +25,9 @@ from ..core import (
     window_manager,
 )
 from ..core.profile_helpers import (
-    _SAFE_CACHE_RELPATHS,
-    _dir_size_bytes,
     _ua_os,
     chromium_fingerprint_preview,
+    clear_stopped_profiles_cache,
     get_profile_row,
     raise_launch_error,
 )
@@ -323,45 +321,12 @@ def clear_profiles_cache(request: Request, payload: dict[str, Any] | None = None
             if not ok_acl:
                 raise HTTPException(403, detail={"code": acl_code, "message": acl_msg, "required_scope": "profile-acl"})
 
-    with db.session() as conn:
-        rows = conn.execute("SELECT id, name, status, user_data_dir FROM profiles").fetchall()
-
-    cleaned_profiles = 0
-    skipped_running = 0
-    freed_bytes = 0
-
-    for r in rows:
-        if blocked_ai and r["id"] in blocked_ai:
-            continue
-        if target_ids is not None and r["id"] not in target_ids:
-            continue
-        if r["status"] in ("running", "starting"):
-            skipped_running += 1
-            continue
-        udir = Path(r["user_data_dir"] or "")
-        if not udir.is_dir():
-            continue
-        profile_freed = 0
-        for rel in _SAFE_CACHE_RELPATHS:
-            target_dir = udir.joinpath(*rel)
-            if target_dir.is_dir():
-                profile_freed += _dir_size_bytes(target_dir)
-                shutil.rmtree(target_dir, ignore_errors=True)
-        freed_bytes += profile_freed
-        cleaned_profiles += 1
-
+    stats = clear_stopped_profiles_cache(target_ids, skip_ids=frozenset(blocked_ai or ()))
     db.log(
         "profiles.clear_cache",
         None,
-        {"cleaned_profiles": cleaned_profiles, "skipped_running": skipped_running, "freed_bytes": freed_bytes},
+        {"cleaned_profiles": stats["cleaned_profiles"], "skipped_running": stats["skipped_running"], "freed_bytes": stats["freed_bytes"]},
     )
-    return {
-        "data": {
-            "cleaned_profiles": cleaned_profiles,
-            "skipped_running": skipped_running,
-            "freed_bytes": freed_bytes,
-            "freed_mb": round(freed_bytes / (1024 * 1024), 2),
-        }
-    }
+    return {"data": stats}
 
 

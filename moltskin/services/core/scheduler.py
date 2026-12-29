@@ -9,6 +9,7 @@
 - `hibernate`: 智能休眠换出释放内存（保留打开标签页）
 - `stop`: 批量关闭环境
 - `proxy_check`: 批量代理测速与出口 IP 巡检
+- `cache_clean`: 定期清理已关闭窗口的磁盘缓存（保留 Cookie 与登录态）
 
 支持触发方式：
 - `daily`: 每天指定时间（支持星期筛选与防风控随机分钟抖动 `jitter_minutes`）
@@ -45,6 +46,7 @@ SCHEDULE_ACTIONS = (
     "custom_flow",
     "ai_agent",
     "proxy_check",
+    "cache_clean",
 )
 SCHEDULE_MODES = ("daily", "multi_time", "interval", "once")
 
@@ -122,7 +124,7 @@ def normalize_task_config(raw: Any, action: str = "launch") -> dict[str, Any]:
     else:
         run_times = []
 
-    default_post = "keep" if action in ("launch", "stop", "hibernate", "proxy_check") else "hibernate"
+    default_post = "keep" if action in ("launch", "stop", "hibernate", "proxy_check", "cache_clean") else "hibernate"
     post_act = str(d.get("post_action") or default_post).strip()
     if post_act not in ("keep", "hibernate", "stop"):
         post_act = default_post
@@ -483,6 +485,22 @@ def _run_proxy_check_schedule(schedule: dict[str, Any]) -> dict[str, Any]:
     return {"ok": ok, "failed": failed, "skipped": 0, "errors": errors[:5], "summary": f"检测代理 {ok + failed} 条"}
 
 
+def _run_cache_clean_schedule(schedule: dict[str, Any]) -> dict[str, Any]:
+    from . import profile_helpers
+
+    profiles = resolve_profiles(schedule)
+    ids = {str(p["id"]) for p in profiles if p.get("id")}
+    stats = profile_helpers.clear_stopped_profiles_cache(ids)
+    db.log("scheduler.cache_clean", schedule.get("id"), stats)
+    return {
+        "ok": stats["cleaned_profiles"],
+        "failed": 0,
+        "skipped": stats["skipped_running"],
+        "errors": [],
+        "summary": f"清理 {stats['cleaned_profiles']} 个窗口缓存，释放 {stats['freed_mb']} MB",
+    }
+
+
 def _post_webhook_if_configured(schedule: dict[str, Any], cfg: dict[str, Any], result: dict[str, Any]) -> None:
     from . import webhooks
 
@@ -584,6 +602,8 @@ def _execute_schedule(schedule: dict[str, Any]) -> dict[str, Any]:
 
     if action == "proxy_check":
         result = _run_proxy_check_schedule(schedule)
+    elif action == "cache_clean":
+        result = _run_cache_clean_schedule(schedule)
     else:
         profiles = resolve_profiles(schedule)
         preset_key = str(schedule.get("warmup_preset") or "social_global")

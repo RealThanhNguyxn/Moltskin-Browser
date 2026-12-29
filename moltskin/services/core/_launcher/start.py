@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 from pathlib import Path
 import subprocess
 import sys
@@ -53,6 +54,27 @@ def launch(profile_id: str, actor: str = "local", *, background: bool = False, t
         raise
 
 
+def _check_free_disk(profile_dir: Path) -> None:
+    """Refuse launches below the configured free-disk watermark (min_free_disk_gb, 0 = off)."""
+    try:
+        min_free_gb = float(db.get_setting("min_free_disk_gb", 0) or 0)
+    except (TypeError, ValueError):
+        min_free_gb = 0.0
+    if min_free_gb <= 0:
+        return
+    probe = profile_dir if profile_dir.exists() else config.DATA_DIR
+    try:
+        free_gb = shutil.disk_usage(probe).free / (1024 ** 3)
+    except OSError:
+        return
+    if free_gb < min_free_gb:
+        raise LaunchError(
+            "LOW_DISK_SPACE",
+            f"磁盘剩余空间不足：{free_gb:.1f} GB，低于阈值 {min_free_gb:g} GB；请先清理窗口缓存或释放空间",
+            507,
+        )
+
+
 def _launch_inputs(profile_id: str):
     session_alive = _facade("_session_alive", _session_alive)
     recover_exit = _facade("_recover_exit", _recover_exit)
@@ -61,6 +83,7 @@ def _launch_inputs(profile_id: str):
         if profile is None:
             raise LaunchError("PROFILE_NOT_FOUND", "环境不存在", 404)
         profile_dir = _chromium_directory(profile)
+        _check_free_disk(profile_dir)
         planned_ext_ids = _enabled_extension_ids(conn, profile_id)
         from .. import default_browser as _default_browser
 

@@ -77,6 +77,7 @@ from ._launcher.reconcile import (
     reap_stale,
 )
 from ._launcher.start import (
+    _check_free_disk,
     _launch_impl,
     _launch_inputs,
     launch,
@@ -102,6 +103,7 @@ __all__ = [
     "_active_bridges",
     "_active_session",
     "_auto_autofill_watcher",
+    "_check_free_disk",
     "_chromium_directory",
     "_clear_crash_exit_type",
     "_close_bridge",
