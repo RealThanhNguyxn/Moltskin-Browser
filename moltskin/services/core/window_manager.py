@@ -480,6 +480,7 @@ class SynchronizerManager:
         self._sync_clicks: bool = True
         self._sync_scroll: bool = True
         self._sync_keyboard: bool = True
+        self._event_delay_ms: int = 0
         self._replicated_count: int = 0
         self._last_url: str = ""
         self._last_error: str | None = None
@@ -497,6 +498,7 @@ class SynchronizerManager:
                 "sync_clicks": self._sync_clicks,
                 "sync_scroll": self._sync_scroll,
                 "sync_keyboard": self._sync_keyboard,
+                "event_delay_ms": self._event_delay_ms,
                 "replicated_events": self._replicated_count,
                 "last_url": self._last_url,
                 "last_error": self._last_error,
@@ -512,6 +514,7 @@ class SynchronizerManager:
         sync_clicks: bool = True,
         sync_scroll: bool = True,
         sync_keyboard: bool = True,
+        event_delay_ms: int = 0,
     ) -> dict[str, Any]:
         clean_followers = [fid for fid in dict.fromkeys(follower_ids) if fid and fid != master_id]
         if not master_id or not clean_followers:
@@ -525,6 +528,7 @@ class SynchronizerManager:
             self._sync_clicks = sync_clicks
             self._sync_scroll = sync_scroll
             self._sync_keyboard = sync_keyboard
+            self._event_delay_ms = max(0, min(int(event_delay_ms or 0), 5000))
             self._replicated_count = 0
             self._last_url = ""
             self._last_error = None
@@ -608,6 +612,8 @@ class SynchronizerManager:
                 sync_clicks = self._sync_clicks
                 sync_scroll = self._sync_scroll
                 sync_kb = self._sync_keyboard
+                event_delay_ms = self._event_delay_ms
+                stop_ev = self._stop_event
 
             master_dir = resolver(master_id)
             if master_dir is None:
@@ -658,6 +664,8 @@ class SynchronizerManager:
                             f.result(timeout=12.0)
                         except Exception:  # noqa: BLE001
                             pass
+                    if event_delay_ms:
+                        stop_ev.wait(event_delay_ms / 1000.0)
             with self._lock:
                 self._replicated_count += len(batch)
 

@@ -512,6 +512,7 @@ def synchronizer_start(payload: dict[str, Any]):
             sync_clicks=bool(payload.get("sync_clicks", True)),
             sync_scroll=bool(payload.get("sync_scroll", True)),
             sync_keyboard=bool(payload.get("sync_keyboard", True)),
+            event_delay_ms=int(payload.get("event_delay_ms") or 0),
         )
     except ValueError as exc:
         raise HTTPException(422, detail={"code": "INVALID_SYNC_CONFIG", "message": str(exc)}) from exc
