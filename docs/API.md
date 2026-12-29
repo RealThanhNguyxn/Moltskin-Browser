@@ -566,6 +566,8 @@ The file contains configuration such as the browser engine, group, tags, headles
 | `proxy_check_url` | `https://ipinfo.io/json` | Proxy check endpoint |
 | `proxy_health_check_minutes` | 30 | Background proxy re-check interval, `0` = off |
 | `require_proxy_ok` | false | Refuse to launch when the proxy is not healthy |
+| `api_rate_limit_per_minute` | 3600 | Per-token API request cap per minute; `0` = off |
+| `min_free_disk_gb` | 0 | Refuse launches when free disk space is below this watermark; `0` = off |
 
 `GET /logs?page=1&page_size=50&action=profile` — the total row count is returned
 in the `X-Total-Count` header so the body stays a plain array.

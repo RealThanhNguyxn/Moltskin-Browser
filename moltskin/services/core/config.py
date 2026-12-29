@@ -294,6 +294,8 @@ DEFAULTS = {
     "manager_button": True,
     "profile_limit": 200,
     "daily_open_limit": 20000,
+    "api_rate_limit_per_minute": 3600,
+    "min_free_disk_gb": 0,
     "port_scan_protection": True,
     "port_scan_allowlist": "",
     "widevine_cdm_mode": "off",
