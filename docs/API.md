@@ -654,7 +654,7 @@ Optional commercial or community extensions registered via `moltskin/services/co
 | POST | `/profiles/{id}/paste-human` | Biometric character-by-character typing with zero DOM `paste` events (`text`, `selector`, `clear`, `submit`) |
 | POST | `/windows/arrange` | Tile or cascade open browser windows (`layout`: `grid` \| `horizontal` \| `cascade`) via CDP `Browser.setWindowBounds` |
 | GET / POST | `/synchronizer/status` · `/start` · `/stop` | Manage real-time isolated-world Master -> Followers window event synchronization |
-| POST | `/synchronizer/broadcast` | Multi-window broadcast (`navigate`, `paste_same`, `paste_unique` per-window distinct copy, `scroll`) |
+| POST | `/synchronizer/broadcast` | Multi-window broadcast (`navigate`, `paste_same`, `paste_unique` per-window distinct copy, `scroll`, `show_window` raise/focus) |
 | GET / POST / DELETE | `/bookmarks` · `/bookmarks/bulk` · `/bookmarks/{id}` | Manage global/group shared bookmarks non-destructively injected into Chromium's `Default/Bookmarks` |
 | POST | `/profiles/{id}/warmup` · `/warmup/batch` | Run Cookie Robot warm-up (`social_global` \| `ecommerce_us` \| `tech_creator` or custom `urls`) |
 

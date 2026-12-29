@@ -116,7 +116,7 @@ API_SCHEMA: dict[str, dict[str, str]] = {
         "autofill_sms_otp(submit=False, timeout_sec=10.0)": "Fetch and fill the latest SMS verification code bound to the active profile.",
         "paste_human(text, target=None, clear=False, submit=False, speed=1.2)": "Type text character-by-character with biometric cadence (no Ctrl+V paste event).",
         "warmup(preset='social_global', urls=None, dwell_seconds=2.0, scroll_rounds=2)": "Run Cookie Robot warm-up ('social_global', 'ecommerce_us', 'tech_creator', or custom urls).",
-        "broadcast(action='navigate', profiles=None, url='', text='', texts_per_window=None, selector='', delta_y=500.0, clear=False, submit=False, speed=1.3)": "Synchronize an action ('navigate', 'paste_same', 'paste_unique', 'scroll') across multiple open windows.",
+        "broadcast(action='navigate', profiles=None, url='', text='', texts_per_window=None, selector='', delta_y=500.0, clear=False, submit=False, speed=1.3)": "Synchronize an action ('navigate', 'paste_same', 'paste_unique', 'scroll', 'show_window') across multiple open windows.",
         "arrange_windows(layout='grid', profiles=None, columns=0)": "Tile or cascade open browser windows ('grid', 'horizontal', or 'cascade').",
         "stage_social_media(file_path)": "Ingest a local video/image into Moltskin's media vault and return its /api/v1/social-ops/media/... URL.",
         "schedule_social_post(title, content_body='', media_paths=None, media_urls=None, profile='', platform='TikTok', scheduled_at='', target_url='', jitter_minutes=12, slice_duration_min=10, swap_out_after=True, publish_mode='auto', run_now=False)": "Push a video/image post into the Social Calendar (optional run_now=True to execute immediately).",

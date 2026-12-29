@@ -686,7 +686,7 @@ def main(argv: list[str] | None = None) -> int:
     p_warmup.set_defaults(func=_cmd_warmup)
 
     p_broadcast = sub.add_parser("broadcast", help="Synchronize an action across multiple open windows")
-    p_broadcast.add_argument("action", choices=("navigate", "paste_same", "paste_unique", "scroll"), help="Synchronized action")
+    p_broadcast.add_argument("action", choices=("navigate", "paste_same", "paste_unique", "scroll", "show_window"), help="Synchronized action")
     p_broadcast.add_argument(
         "--profiles",
         "--profile",

@@ -45,7 +45,7 @@
 | `moltskin-browser totp -p <窗口> [--platform 平台]` | 基于保存的 `Base32` 或 `otpauth://` 密钥实时生成 6 位 TOTP 动态码 | `~25 ms` |
 | `moltskin-browser paste-human -p <窗口> [--selector CSS] [--text 文本 \| --text-file 文件]` | 零剪贴板 `paste` 事件的拟人节奏文本输入 | 视字数而定 |
 | `moltskin-browser warmup -p <窗口列表> [--preset social_global\|ecommerce_us\|tech_creator]` | 单窗口或多窗口批量运行 Cookie Robot 养号预热 | 视停留时长 |
-| `moltskin-browser broadcast <navigate\|paste_same\|paste_unique\|scroll> [--profiles <窗口列表>]` | 多窗口同步跳转、按窗口差异化拟人输入或同步滚动（支持多标签页自动寻址） | `~0.4–2.5 s` |
+| `moltskin-browser broadcast <navigate\|paste_same\|paste_unique\|scroll\|show_window> [--profiles <窗口列表>]` | 多窗口同步跳转、按窗口差异化拟人输入、同步滚动或窗口置前（支持多标签页自动寻址） | `~0.4–2.5 s` |
 | `moltskin-browser arrange [--layout grid\|horizontal\|cascade] [--profiles <窗口列表>]` | 将运行中浏览器窗口按网格、横排或层叠自动排布 | `~80 ms` |
 | `moltskin-browser social <stage\|schedule\|fanout\|batch\|list\|run\|pause\|resume\|delete>` | 社媒日历媒体入库、单窗定时发帖、多窗错峰群发（`fanout`）与紧急暂停/恢复 | `~40–300 ms` |
 | `moltskin-browser install-skills [--with-mcp] [--toolset core\|full]` | 一键安装 `~/.local/bin/moltskin-browser`、配置用户 `PATH`，并向各大 Agent 注册 Skill + MCP | `~50 ms` |

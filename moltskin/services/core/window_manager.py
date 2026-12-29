@@ -682,6 +682,7 @@ def broadcast_action(
     - `paste_same`: Human-type identical `text` into all selected windows.
     - `paste_unique`: Distribute `texts_per_window[i]` (one distinct line/caption per window!) via humanized typing.
     - `scroll`: Momentum-scroll all selected windows by `delta_y`.
+    - `show_window`: Raise and focus each selected window (no CDP involved).
     """
     if not targets:
         return []
@@ -738,6 +739,10 @@ def broadcast_action(
             if action == "scroll":
                 res = cdp.scroll(pdir, delta_y=delta_y, humanize_input=True, speed=speed)
                 return {"profile_id": pid, "ok": True, "scroll_y": res.get("scroll_y")}
+            if action == "show_window":
+                if not bring_profile_to_front(pdir):
+                    return {"profile_id": pid, "ok": False, "error": "窗口未在运行或无法置前"}
+                return {"profile_id": pid, "ok": True}
             raise ValueError(f"不支持的群控动作：{action}")
         except Exception as exc:  # noqa: BLE001
             return {"profile_id": pid, "ok": False, "error": str(exc)}

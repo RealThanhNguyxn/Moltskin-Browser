@@ -113,7 +113,7 @@ def broadcast_windows(
     delta_y: float = 500.0,
     submit: bool = False,
 ) -> dict[str, Any]:
-    """Synchronize an action across multiple open windows (`navigate`, `paste_same`, `paste_unique`, `scroll`)."""
+    """Synchronize an action across multiple open windows (`navigate`, `paste_same`, `paste_unique`, `scroll`, `show_window`)."""
     return _mcp_facade_attr("_request", _request)(
         "POST",
         "/synchronizer/broadcast",

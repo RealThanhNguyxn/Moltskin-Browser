@@ -50,7 +50,7 @@ Common `moltskin launch` options also include `--language <tag>`, `--timezone <I
 | `moltskin-browser totp -p <ref> [--platform KEY]` | Generate the current 6-digit RFC 6238 2FA code from stored `Base32` or `otpauth://` secret | `~25 ms` |
 | `moltskin-browser paste-human -p <ref> [--selector CSS] [--text TXT \| --text-file FILE]` | Type text with biometric cadence without `Ctrl+V` clipboard paste events | Length-dependent |
 | `moltskin-browser warmup -p <refs> [--preset social_global\|ecommerce_us\|tech_creator]` | Run Cookie Robot warm-up across one or comma-separated multiple profiles | Dwell-dependent |
-| `moltskin-browser broadcast <navigate\|paste_same\|paste_unique\|scroll> [--profiles <refs>]` | Synchronize navigation, per-window unique captions, or scrolling across multiple open windows (multi-tab aware) | `~0.4–2.5 s` |
+| `moltskin-browser broadcast <navigate\|paste_same\|paste_unique\|scroll\|show_window> [--profiles <refs>]` | Synchronize navigation, per-window unique captions, scrolling, or window raise/focus across multiple open windows (multi-tab aware) | `~0.4–2.5 s` |
 | `moltskin-browser arrange [--layout grid\|horizontal\|cascade] [--profiles <refs>]` | Tile or cascade open browser windows on screen | `~80 ms` |
 | `moltskin-browser social <stage\|schedule\|fanout\|batch\|list\|run\|pause\|resume\|delete>` | Stage local media and schedule or stagger-fanout posts in the Social Operations Calendar | `~40–300 ms` |
 | `moltskin-browser install-skills [--with-mcp] [--toolset core\|full]` | Install `~/.local/bin/moltskin-browser`, configure user `PATH`, and register Skill + MCP across coding agents | `~50 ms` |
