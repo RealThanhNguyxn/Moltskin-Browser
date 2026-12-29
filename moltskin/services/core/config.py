@@ -294,6 +294,7 @@ DEFAULTS = {
     "manager_button": True,
     "profile_limit": 200,
     "daily_open_limit": 20000,
+    "agent_mcp_servers": [],
     "port_scan_protection": True,
     "port_scan_allowlist": "",
     "widevine_cdm_mode": "off",

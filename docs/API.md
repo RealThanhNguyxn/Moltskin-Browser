@@ -566,6 +566,7 @@ The file contains configuration such as the browser engine, group, tags, headles
 | `proxy_check_url` | `https://ipinfo.io/json` | Proxy check endpoint |
 | `proxy_health_check_minutes` | 30 | Background proxy re-check interval, `0` = off |
 | `require_proxy_ok` | false | Refuse to launch when the proxy is not healthy |
+| `agent_mcp_servers` | [] | Operator-configured MCP servers (stdio / streamable-HTTP); their tools become Side Agent tools named `mcp__<server>__<tool>` and pass through the normal confirmation gates |
 
 `GET /logs?page=1&page_size=50&action=profile` — the total row count is returned
 in the `X-Total-Count` header so the body stays a plain array.

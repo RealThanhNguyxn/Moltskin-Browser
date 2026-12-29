@@ -58,6 +58,10 @@ TOOL_HANDLERS: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
 def execute_agent_tool(tool_name: str, args: dict[str, Any]) -> dict[str, Any]:
     """Execute one agent tool via the core registry or active plugin tool handlers."""
     handler = TOOL_HANDLERS.get(tool_name)
+    if handler is None and tool_name.startswith("mcp__"):
+        from .. import agent_mcp
+
+        handler = agent_mcp.mcp_tool_handler(tool_name)
     if handler is None:
         from .. import extensions_loader
 

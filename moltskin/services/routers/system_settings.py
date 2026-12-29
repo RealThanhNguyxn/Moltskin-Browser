@@ -579,7 +579,10 @@ def engine():
     }
 
 
-_PUBLIC_SETTINGS_KEYS = frozenset(config.DEFAULTS) | {"widevine_auto_migrated_notice"}
+# `agent_*` keys are reserved for the internal Side Agent vault namespace and must never leak
+# via GET /settings; agent_mcp_servers entries may carry URL-query credentials / stdio env secrets,
+# so it is writable via PUT (config.DEFAULTS) but deliberately excluded from the public read allowlist.
+_PUBLIC_SETTINGS_KEYS = (frozenset(config.DEFAULTS) | {"widevine_auto_migrated_notice"}) - {"agent_mcp_servers"}
 
 
 def _can_read_admin_settings_secrets(request: Request | None) -> bool:
