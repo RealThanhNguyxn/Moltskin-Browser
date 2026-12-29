@@ -1,4 +1,12 @@
-const TOKEN = document.querySelector('meta[name="moltskin-token"]')?.content || "";
+let TOKEN = document.querySelector('meta[name="moltskin-token"]')?.content || "";
+if (!TOKEN) {
+  // LAN panel clients never receive an injected master token: ask once, remember locally.
+  try { TOKEN = localStorage.getItem("moltskin.api_token") || ""; } catch (_) { /* storage blocked */ }
+  if (!TOKEN) {
+    TOKEN = (window.prompt("Enter the Moltskin API token for this server:") || "").trim();
+    if (TOKEN) { try { localStorage.setItem("moltskin.api_token", TOKEN); } catch (_) { /* storage blocked */ } }
+  }
+}
 const PAGE_VERSION = (
   document.querySelector('meta[name="moltskin-version"]')?.content ||
   document.getElementById("brandVer")?.textContent ||

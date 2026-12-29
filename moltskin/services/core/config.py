@@ -294,6 +294,7 @@ DEFAULTS = {
     "manager_button": True,
     "profile_limit": 200,
     "daily_open_limit": 20000,
+    "api_allow_lan": False,
     "port_scan_protection": True,
     "port_scan_allowlist": "",
     "widevine_cdm_mode": "off",
