@@ -114,10 +114,12 @@ def _parse_proxy_for_row(row: list[str], mapping: dict[str, int | None]) -> tupl
             username = p_user
             password = p_pass
 
-    if proto == "socks5h":
+    if proto in ("socks5-tls", "socks5+tls", "socks5_tls", "socks5s", "socks5hs"):
+        proto = "socks5-tls"
+    elif proto == "socks5h":
         proto = "socks5"
-    if proto not in ("http", "https", "socks5"):
-        return None, f"不支持的代理协议：{proto}（仅支持 http / https / socks5）"
+    if proto not in ("http", "https", "socks5", "socks5-tls"):
+        return None, f"不支持的代理协议：{proto}（仅支持 http / https / socks5 / socks5-tls）"
     if not host or any(c.isspace() for c in host) or _CTRL_CHAR_RE.search(host):
         return None, "代理主机为空或包含非法字符"
     try:
@@ -131,7 +133,7 @@ def _parse_proxy_for_row(row: list[str], mapping: dict[str, int | None]) -> tupl
             return None, "代理账号或密码包含非法控制字符"
     if password and not username:
         return None, "填写代理密码时必须同时填写代理账号"
-    if username and ":" in username and proto != "socks5":
+    if username and ":" in username and proto not in ("socks5", "socks5-tls"):
         return None, "HTTP/HTTPS 代理用户名不能包含冒号"
 
     return {

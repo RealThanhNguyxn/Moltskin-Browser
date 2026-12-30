@@ -128,6 +128,60 @@ def _migrate(conn: sqlite3.Connection) -> None:
         if proxy_columns and name not in proxy_columns:
             conn.execute(f"ALTER TABLE proxies ADD COLUMN {name} {ddl}")
 
+    # 扩展 proxies.protocol 的 CHECK 约束以支持 socks5-tls，保持旧库无损升级
+    proxy_ddl_row = conn.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='proxies'"
+    ).fetchone()
+    proxy_ddl = proxy_ddl_row["sql"] if proxy_ddl_row else ""
+    if proxy_ddl and "'socks5-tls'" not in proxy_ddl:
+        conn.commit()
+        conn.execute("PRAGMA foreign_keys=OFF")
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            conn.execute(
+                """
+                CREATE TABLE proxies__new (
+                  id              TEXT PRIMARY KEY,
+                  name            TEXT NOT NULL,
+                  protocol        TEXT NOT NULL CHECK (protocol IN ('http','https','socks5','socks5-tls')),
+                  host            TEXT NOT NULL,
+                  port            INTEGER NOT NULL,
+                  username        TEXT,
+                  password        TEXT,
+                  exit_ip         TEXT,
+                  country         TEXT,
+                  timezone        TEXT,
+                  latitude        REAL,
+                  longitude       REAL,
+                  latency_ms      INTEGER,
+                  isp_org         TEXT,
+                  ip_type         TEXT,
+                  purity_score    INTEGER,
+                  usage_label     TEXT,
+                  refresh_url     TEXT NOT NULL DEFAULT '',
+                  auto_refresh    INTEGER NOT NULL DEFAULT 0 CHECK (auto_refresh IN (0,1)),
+                  status          TEXT NOT NULL DEFAULT 'unchecked',
+                  last_checked_at TEXT,
+                  created_at      TEXT NOT NULL,
+                  updated_at      TEXT NOT NULL
+                )
+                """
+            )
+            copy_cols = (
+                "id, name, protocol, host, port, username, password, exit_ip, country, timezone, "
+                "latitude, longitude, latency_ms, isp_org, ip_type, purity_score, usage_label, "
+                "refresh_url, auto_refresh, status, last_checked_at, created_at, updated_at"
+            )
+            conn.execute(f"INSERT INTO proxies__new ({copy_cols}) SELECT {copy_cols} FROM proxies")
+            conn.execute("DROP TABLE proxies")
+            conn.execute("ALTER TABLE proxies__new RENAME TO proxies")
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.execute("PRAGMA foreign_keys=ON")
+
     ext_columns = {row["name"] for row in conn.execute("PRAGMA table_info(extensions)")}
     if ext_columns and "auto_mount" not in ext_columns:
         conn.execute(

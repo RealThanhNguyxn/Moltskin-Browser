@@ -194,7 +194,7 @@
           <div class="field"><label for="pName">备注名称</label><input class="input" id="pName" placeholder="例如 美国 · 48.45.79.140" required></div>
           <div class="field"><label for="pProtocol">协议</label>
             <select class="select" id="pProtocol">
-              <option value="http">HTTP</option><option value="https">HTTPS</option><option value="socks5">SOCKS5</option>
+              <option value="http">HTTP</option><option value="https">HTTPS</option><option value="socks5">SOCKS5</option><option value="socks5-tls">SOCKS5-TLS</option>
             </select>
           </div>
           <div class="field"><label for="pHost">主机</label><input class="input" id="pHost" placeholder="IP 或域名" required></div>
@@ -229,6 +229,7 @@
               <option value="http">HTTP</option>
               <option value="https">HTTPS</option>
               <option value="socks5">SOCKS5</option>
+              <option value="socks5-tls">SOCKS5-TLS</option>
             </select>
             <select class="select" id="proxyStatusFilter" aria-label="筛选检测状态" style="width:auto;min-width:98px">
               <option value="all">全部状态</option><option value="ok">可用</option><option value="slow">较慢</option><option value="failed">不可用</option><option value="unchecked">未检测</option>

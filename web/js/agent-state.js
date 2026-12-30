@@ -166,6 +166,7 @@ const agentState = {
   title: "新对话",
   mode: "confirm_account",
   inputMode: "auto",
+  maxToolRounds: 20,
   provider: "deepseek",
   providerName: "DeepSeek",
   baseUrl: "https://api.deepseek.com",
@@ -352,6 +353,10 @@ function applyAgentConfigPayload(cfg) {
   agentState.supportsVision = cfg.supports_vision || "unknown";
   agentState.mode = cfg.mode || "confirm_account";
   agentState.inputMode = cfg.input_mode || "auto";
+  const parsedRounds = Number(cfg.max_tool_rounds);
+  if (Number.isInteger(parsedRounds) && parsedRounds >= 5 && parsedRounds <= 100) {
+    agentState.maxToolRounds = parsedRounds;
+  }
 
   const editingStillExists = Boolean(agentState.editingProviderId)
     && agentState.providers.some((p) => p.id === agentState.editingProviderId);
@@ -442,6 +447,25 @@ function syncAgentModeUI() {
   if ($("agentInputModeLabel")) {
     $("agentInputModeLabel").textContent = AGENT_INPUT_MODE_LABELS[inMode] || "智能操控";
   }
+  const maxRounds = Number.isInteger(Number(agentState.maxToolRounds))
+    ? Math.max(5, Math.min(100, Number(agentState.maxToolRounds)))
+    : 20;
+  agentState.maxToolRounds = maxRounds;
+  if ($("agentRoundsLabel")) {
+    $("agentRoundsLabel").textContent = `${maxRounds}轮`;
+  }
+  if ($("agentRoundsBtn")) {
+    $("agentRoundsBtn").dataset.highRounds = maxRounds > 20 ? "true" : "false";
+    $("agentRoundsBtn").title = `单轮工具上限：${maxRounds} 轮（点击调整）`;
+  }
+  if ($("sAgentMaxRoundsInput") && document.activeElement !== $("sAgentMaxRoundsInput")) {
+    $("sAgentMaxRoundsInput").value = String(maxRounds);
+  }
+  document.querySelectorAll("#sAgentRoundsChips [data-ai-rounds]").forEach((btn) => {
+    const on = Number(btn.dataset.aiRounds) === maxRounds;
+    btn.classList.toggle("active", on);
+    btn.setAttribute("aria-checked", on ? "true" : "false");
+  });
   if ($("agentModeHint")) $("agentModeHint").textContent = AGENT_MODE_HINTS[agentState.mode] || "";
   if ($("sAgentDefaultMode")) {
     $("sAgentDefaultMode").value = agentState.mode;
@@ -509,6 +533,28 @@ function renderAgentUserMediaHtml(mediaList) {
   };
 }
 
+async function saveAgentMaxToolRounds(rawVal, { silent = false } = {}) {
+  const s = String(rawVal ?? "").trim();
+  const n = /^\d+$/.test(s) ? Number.parseInt(s, 10) : NaN;
+  if (!Number.isInteger(n) || n < 5 || n > 100) {
+    if (!silent) toast("单轮最大工具执行轮次需为 5–100 之间的整数", true);
+    return false;
+  }
+  try {
+    const cfg = await api("/agent/config", {
+      method: "PUT",
+      body: JSON.stringify({ max_tool_rounds: n }),
+    });
+    applyAgentConfigPayload(cfg);
+    if (!silent) toast(`已将单轮最大工具执行轮次调整为 ${n} 轮`);
+    return true;
+  } catch (err) {
+    if (!silent) toast(err?.message || "保存轮次上限失败", true);
+    return false;
+  }
+}
+window.saveAgentMaxToolRounds = saveAgentMaxToolRounds;
+
 function renderAgentNoticeEl(ev) {
   const box = document.createElement("div");
   box.className = "agent-bot-notice" + (ev?.level === "warn" ? " is-warn" : "");
@@ -528,6 +574,39 @@ function renderAgentNoticeEl(ev) {
       }, 100);
     };
     box.appendChild(btn);
+  } else if (ev?.code === "MAX_ROUNDS_REACHED") {
+    const actions = document.createElement("div");
+    actions.className = "agent-notice-actions";
+
+    const contBtn = document.createElement("button");
+    contBtn.type = "button";
+    contBtn.className = "btn small primary";
+    contBtn.textContent = "继续执行";
+    contBtn.onclick = () => {
+      if (agentState.streaming) return;
+      if (typeof sendAgentPrompt === "function") {
+        sendAgentPrompt("继续");
+      }
+    };
+
+    const tuneBtn = document.createElement("button");
+    tuneBtn.type = "button";
+    tuneBtn.className = "btn small";
+    tuneBtn.textContent = "调高轮次上限";
+    tuneBtn.onclick = (e) => {
+      e.stopPropagation();
+      if (typeof window.openAgentRoundsPopover === "function" && $("agentRoundsBtn")) {
+        window.openAgentRoundsPopover();
+      } else {
+        go("settings");
+        window.openSettingsSection?.("ai");
+        setTimeout(() => $("sAgentMaxRoundsInput")?.focus(), 120);
+      }
+    };
+
+    actions.appendChild(contBtn);
+    actions.appendChild(tuneBtn);
+    box.appendChild(actions);
   }
   return box;
 }

@@ -138,6 +138,61 @@ def _probe_via_direct_client(
     return parsed, latency_ms, last_error, is_auth_err, is_connect_err
 
 
+def _probe_via_direct_bridge(
+    proxy_cfg: dict[str, Any],
+    probe_urls: list[str],
+    *,
+    connect_timeout: float = 12.0,
+) -> tuple[dict[str, Any] | None, int | None, str | None, bool, bool]:
+    """对 httpx 不原生支持的协议（如 socks5-tls）通过本地直连 ProxyBridge 执行探测。"""
+    httpx_mod = _facade("httpx", httpx)
+    bridge_cls = _facade("ProxyBridge", ProxyBridge)
+    parse_fn = _facade("_parse_probe_response", _parse_probe_response)
+    bridge = bridge_cls(proxy_cfg, relay_mode="off")
+    parsed: dict[str, Any] | None = None
+    last_error: str | None = None
+    latency_ms: int | None = None
+    is_auth_err = False
+    is_connect_err = False
+    timeout = httpx_mod.Timeout(12.0, connect=connect_timeout)
+    try:
+        bridge.start()
+        with httpx_mod.Client(
+            proxy=bridge.url,
+            timeout=timeout,
+            trust_env=False,
+            follow_redirects=True,
+            headers={"Accept": "application/json", "User-Agent": "curl/8.7.1"},
+        ) as client:
+            for url in probe_urls:
+                bridge.last_error = None
+                started = time.perf_counter()
+                try:
+                    resp = client.get(url)
+                    resp.raise_for_status()
+                    parsed = parse_fn(resp)
+                    latency_ms = int((time.perf_counter() - started) * 1000)
+                    break
+                except Exception as exc:  # noqa: BLE001
+                    bridge_err = bridge.last_error
+                    last_error = bridge_err or str(exc)
+                    if _is_proxy_auth_error(last_error):
+                        is_auth_err = True
+                        break
+                    if (bridge_err and "连接上游代理失败" in bridge_err) or _is_proxy_connect_error(exc):
+                        is_connect_err = True
+                        break
+    except Exception as exc:  # noqa: BLE001
+        last_error = bridge.last_error or str(exc)
+        is_auth_err = _is_proxy_auth_error(last_error)
+        is_connect_err = (not is_auth_err) and (
+            ("连接上游代理失败" in last_error) or _is_proxy_connect_error(exc)
+        )
+    finally:
+        bridge.close()
+    return parsed, latency_ms, last_error, is_auth_err, is_connect_err
+
+
 def _probe_via_relay_bridge(
     proxy_cfg: dict[str, Any],
     probe_urls: list[str],
@@ -237,9 +292,7 @@ def check_proxy(
         plain_password = decrypt(password)
         proxy_url = proxy_url_fn(protocol, host, int(port), username or None, plain_password)
         clean_host = normalize_host(host)
-        scheme = (protocol or "http").strip().lower()
-        if scheme == "socks5h":
-            scheme = "socks5"
+        scheme = proxy_settings.normalize_proxy_protocol(protocol, "http")
         preproxy_port = proxy_settings.socks5_preproxy_port(scheme, clean_host)
     except ValueError as exc:
         failed["error"] = str(exc)
@@ -297,12 +350,20 @@ def check_proxy(
             # System proxy appears unreachable now; fall back to direct once.
             proxy_settings.clear_relay_hint(clean_host, int(port))
             tried_relay = False
-            parsed, latency_ms, last_error, _, _ = direct_fn(proxy_url, probe_urls)
+            if scheme == "socks5-tls":
+                parsed, latency_ms, last_error, _, _ = _probe_via_direct_bridge(proxy_cfg, probe_urls)
+            else:
+                parsed, latency_ms, last_error, _, _ = direct_fn(proxy_url, probe_urls)
     else:
         connect_timeout = 5.0 if (eff_relay_mode == "auto" and can_relay and sys_proxy) else 12.0
-        parsed, latency_ms, last_error, is_auth_err, is_connect_err = direct_fn(
-            proxy_url, probe_urls, connect_timeout=connect_timeout
-        )
+        if scheme == "socks5-tls":
+            parsed, latency_ms, last_error, is_auth_err, is_connect_err = _probe_via_direct_bridge(
+                proxy_cfg, probe_urls, connect_timeout=connect_timeout
+            )
+        else:
+            parsed, latency_ms, last_error, is_auth_err, is_connect_err = direct_fn(
+                proxy_url, probe_urls, connect_timeout=connect_timeout
+            )
         if parsed is None and eff_relay_mode == "auto" and can_relay and sys_proxy and not is_auth_err and is_connect_err:
             tried_relay = True
             r_parsed, r_lat, r_err, relay_hop_failed = relay_fn(

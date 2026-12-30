@@ -722,6 +722,37 @@ if ($("agentInputModeSelect")) {
     },
   ];
 
+  const ROUNDS_OPTIONS = [
+    {
+      value: "20",
+      icon: "#i-layers",
+      title: "20 轮",
+      badge: "默认",
+      desc: "适合常规浏览、查询与单步操作，稳健省 Token",
+    },
+    {
+      value: "40",
+      icon: "#i-layers",
+      title: "40 轮",
+      badge: "",
+      desc: "适合多页面跳转、批量填表与完整发帖流程",
+    },
+    {
+      value: "60",
+      icon: "#i-layers",
+      title: "60 轮",
+      badge: "",
+      desc: "适合长链路运营、多窗口协同与连续素材处理",
+    },
+    {
+      value: "100",
+      icon: "#i-bolt",
+      title: "100 轮",
+      badge: "",
+      desc: "深度长任务托管上限，连续失败仍会自动熔断保护",
+    },
+  ];
+
   function closeComposerPop() {
     if (!openKind && pop.hidden) return;
     openKind = "";
@@ -808,6 +839,16 @@ if ($("agentInputModeSelect")) {
     return `<div class="ag-cpop-head">${esc(headerTitle)}</div><div class="ag-cpop-opts">${items}</div>`;
   }
 
+  function buildMaxRoundsMenuHtml() {
+    const cur = String(agentState.maxToolRounds || 20);
+    return buildRichModeMenuHtml("单轮最大工具执行轮次", ROUNDS_OPTIONS, cur, "data-cpop-rounds")
+      + `<div class="ag-cpop-foot ag-cpop-rounds-foot">
+           <span class="ag-cpop-custom-lbl">自定义 (5–100)</span>
+           <input type="number" class="ag-cpop-custom-input" id="agentRoundsCustomInput" min="5" max="100" step="1" value="${esc(cur)}" aria-label="自定义轮次上限">
+           <button type="button" class="btn small primary" data-cpop-rounds-apply="1">应用</button>
+         </div>`;
+  }
+
   function openComposerPop(kind, triggerBtn) {
     if (openKind === kind && !pop.hidden) {
       closeComposerPop();
@@ -824,6 +865,8 @@ if ($("agentInputModeSelect")) {
     } else if (kind === "execMode") {
       const cur = ["confirm_account", "confirm_publish", "auto"].includes(agentState.mode) ? agentState.mode : "confirm_account";
       pop.innerHTML = buildRichModeMenuHtml("安全执行权限", EXEC_OPTIONS, cur, "data-cpop-exec");
+    } else if (kind === "maxRounds") {
+      pop.innerHTML = buildMaxRoundsMenuHtml();
     }
     pop.hidden = false;
 
@@ -893,8 +936,49 @@ if ($("agentInputModeSelect")) {
         sel.value = val;
         sel.onchange?.({ target: sel });
       }
+      return;
+    }
+    const roundsBtn = e.target.closest("[data-cpop-rounds]");
+    if (roundsBtn) {
+      const val = roundsBtn.dataset.cpopRounds;
+      closeComposerPop();
+      window.saveAgentMaxToolRounds?.(val);
+      return;
+    }
+    const roundsApply = e.target.closest("[data-cpop-rounds-apply]");
+    if (roundsApply) {
+      const inp = $("agentRoundsCustomInput");
+      if (inp) {
+        Promise.resolve(window.saveAgentMaxToolRounds?.(inp.value)).then((ok) => {
+          if (ok) closeComposerPop();
+        });
+      }
     }
   });
+
+  pop.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && e.target && e.target.id === "agentRoundsCustomInput") {
+      e.preventDefault();
+      Promise.resolve(window.saveAgentMaxToolRounds?.(e.target.value)).then((ok) => {
+        if (ok) closeComposerPop();
+      });
+    }
+  });
+
+  window.openAgentRoundsPopover = () => {
+    const btn = $("agentRoundsBtn");
+    if (!btn) return;
+    if (openKind !== "maxRounds" || pop.hidden) {
+      openComposerPop("maxRounds", btn);
+    }
+    setTimeout(() => {
+      const inp = $("agentRoundsCustomInput");
+      if (inp) {
+        inp.focus();
+        inp.select();
+      }
+    }, 30);
+  };
 
   document.addEventListener("click", (e) => {
     if (!pop.hidden && !pop.contains(e.target) && !e.target.closest("[data-cpop]")) {

@@ -51,11 +51,13 @@ def _normalize_protocol(raw: str | None, default: str = "http") -> str:
     if not raw:
         return default
     p = raw.strip().lower()
+    if p in ("socks5-tls", "socks5+tls", "socks5_tls", "socks5s", "socks5hs"):
+        return "socks5-tls"
     if p in ("socks5", "socks5h", "socks"):
         return "socks5"
     if p in ("http", "https"):
         return p
-    raise ProxyParseError(f"不支持的代理协议：{raw}（仅支持 HTTP、HTTPS、SOCKS5）")
+    raise ProxyParseError(f"不支持的代理协议：{raw}（仅支持 HTTP、HTTPS、SOCKS5、SOCKS5-TLS）")
 
 
 def _detect_channel_from_text(text: str) -> str:
@@ -69,16 +71,25 @@ def _detect_channel_from_text(text: str) -> str:
     return "ipinfo"
 
 
-def _parse_endpoint_token(
+def _split_port_fragment(host_port: str) -> tuple[str, str]:
+    """拆分 `host:port#label` 尾部备注标签，仅在端口后存在 `#label` 时生效。"""
+    m = re.match(r"^((?:\[[^\]]+\]|[^:\s]+):\d{1,5})(?:#([^\s]+))?$", host_port)
+    if not m:
+        return host_port, ""
+    return m.group(1), unquote((m.group(2) or "").strip())
+
+
+def _parse_endpoint_token_with_label(
     token: str, default_protocol: str = "http"
-) -> tuple[str, str, int, str | None, str | None]:
-    """Parse an endpoint token like `host:port`, `http://u:p@host:port`, or `socks5://host:port:u:p`."""
+) -> tuple[str, str, int, str | None, str | None, str]:
+    """Parse an endpoint token like `host:port`, `http://u:p@host:port#us`, or `socks5-tls://u:p@host:443#us`."""
     raw = token.strip()
     protocol = default_protocol
     username: str | None = None
     password: str | None = None
+    fragment_label = ""
 
-    scheme_match = re.match(r"^([a-z][a-z0-9+.-]*):\/\/(.*)$", raw, re.IGNORECASE)
+    scheme_match = re.match(r"^([a-z][a-z0-9+._-]*):\/\/(.*)$", raw, re.IGNORECASE)
     if scheme_match:
         protocol = _normalize_protocol(scheme_match.group(1), default_protocol)
         rest = scheme_match.group(2).rstrip("/")
@@ -86,11 +97,13 @@ def _parse_endpoint_token(
         rest = raw
 
     if "@" in rest:
-        # Split on the LAST `@` so raw `@` inside a password before `@host:port` is preserved.
+        # Split on the LAST `@` so raw `@` (or `#`) inside a password before `@host:port` is preserved.
         left, right = rest.rsplit("@", 1)
-        # Check whether right is `host:port` or `user:pass` (`host:port@user:pass`)
-        if re.match(r"^(?:\[[^\]]+\]|[^:\s]+):\d{1,5}$", right):
-            cred_part, host_port = left, right
+        right_clean, right_label = _split_port_fragment(right)
+        # Check whether right is `host:port[#label]` or `user:pass` (`host:port@user:pass`)
+        if re.match(r"^(?:\[[^\]]+\]|[^:\s]+):\d{1,5}$", right_clean):
+            cred_part, host_port = left, right_clean
+            fragment_label = right_label
         elif re.match(r"^(?:\[[^\]]+\]|[^:\s]+):\d{1,5}$", left):
             host_port, cred_part = left, right
         else:
@@ -104,23 +117,30 @@ def _parse_endpoint_token(
             password = ""
         host_raw, port_raw = host_port.rsplit(":", 1)
     else:
-        # Could be `[ipv6]:port`, `[ipv6]:port:user:pass`, `host:port`, or `host:port:user:pass`
-        v6_match = re.match(r"^(\[[^\]]+\]):(\d{1,5})(?::([^:]*):(.*))?$", rest)
+        # Could be `[ipv6]:port[#label]`, `[ipv6]:port:user:pass`, `host:port[#label]`, or `host:port:user:pass`
+        v6_match = re.match(r"^(\[[^\]]+\]):(\d{1,5})(?:(?::([^:]*):(.*))|(?:#([^\s]+)))?$", rest)
         if v6_match:
-            host_raw, port_raw, u_opt, p_opt = v6_match.groups()
+            host_raw, port_raw, u_opt, p_opt, frag_opt = v6_match.groups()
             if u_opt is not None:
                 username, password = u_opt, p_opt or ""
+            elif frag_opt:
+                fragment_label = unquote(frag_opt.strip())
         else:
-            parts = rest.split(":")
-            if len(parts) == 2:
-                host_raw, port_raw = parts
-            elif len(parts) >= 4:
-                host_raw = parts[0]
-                port_raw = parts[1]
-                username = parts[2]
-                password = ":".join(parts[3:])
+            hp_clean, hp_label = _split_port_fragment(rest)
+            if hp_label:
+                host_raw, port_raw = hp_clean.rsplit(":", 1)
+                fragment_label = hp_label
             else:
-                raise ProxyParseError("代理格式无效，需要包含主机和端口（如 host:port 或 host:port:user:pass）")
+                parts = rest.split(":")
+                if len(parts) == 2:
+                    host_raw, port_raw = parts
+                elif len(parts) >= 4:
+                    host_raw = parts[0]
+                    port_raw = parts[1]
+                    username = parts[2]
+                    password = ":".join(parts[3:])
+                else:
+                    raise ProxyParseError("代理格式无效，需要包含主机和端口（如 host:port 或 host:port:user:pass）")
 
     try:
         port = int(port_raw)
@@ -134,6 +154,14 @@ def _parse_endpoint_token(
     except ValueError as exc:
         raise ProxyParseError(str(exc)) from exc
 
+    return protocol, host, port, username, password, fragment_label
+
+
+def _parse_endpoint_token(
+    token: str, default_protocol: str = "http"
+) -> tuple[str, str, int, str | None, str | None]:
+    """Parse an endpoint token like `host:port`, `http://u:p@host:port`, or `socks5://host:port:u:p`."""
+    protocol, host, port, username, password, _ = _parse_endpoint_token_with_label(token, default_protocol)
     return protocol, host, port, username, password
 
 
@@ -309,8 +337,9 @@ def parse_proxy_text(text: str, *, default_protocol: str = "http") -> dict[str, 
         if len(candidate_lines) >= 2:
             # Try last line as endpoint and first line as label (e.g. "美国\nisp.decodo.com:10001:u:p")
             try:
-                parsed = _parse_endpoint_token(candidate_lines[-1], norm_default_proto)
-                label_hint = candidate_lines[0]
+                ep = _parse_endpoint_token_with_label(candidate_lines[-1], norm_default_proto)
+                parsed = ep[:5]
+                label_hint = candidate_lines[0] or ep[5]
             except ProxyParseError:
                 parsed = None
         if parsed is None:
@@ -318,11 +347,19 @@ def parse_proxy_text(text: str, *, default_protocol: str = "http") -> dict[str, 
             # Support leading protocol word separated by space/comma/semicolon: `socks5 host port user pass`
             tokens = [t for t in re.split(r"[\s,;]+", line) if t]
             if len(tokens) == 1:
-                parsed = _parse_endpoint_token(tokens[0], norm_default_proto)
-            elif len(tokens) >= 2 and tokens[0].lower() in ("http", "https", "socks5", "socks5h"):
+                ep = _parse_endpoint_token_with_label(tokens[0], norm_default_proto)
+                parsed = ep[:5]
+                if ep[5]:
+                    label_hint = ep[5]
+            elif len(tokens) >= 2 and tokens[0].lower() in (
+                "http", "https", "socks5", "socks5h", "socks5-tls", "socks5+tls", "socks5_tls", "socks5s", "socks5hs"
+            ):
                 proto = _normalize_protocol(tokens[0])
                 if len(tokens) == 2:
-                    parsed = _parse_endpoint_token(tokens[1], proto)
+                    ep = _parse_endpoint_token_with_label(tokens[1], proto)
+                    parsed = ep[:5]
+                    if ep[5]:
+                        label_hint = ep[5]
                 elif len(tokens) in (3, 5):
                     try:
                         h = normalize_host(tokens[1])
@@ -337,8 +374,9 @@ def parse_proxy_text(text: str, *, default_protocol: str = "http") -> dict[str, 
             elif len(tokens) in (2, 4):
                 # Could be `美国 http://u:p@host:port` OR `host port [user pass]`
                 try:
-                    parsed = _parse_endpoint_token(tokens[1], norm_default_proto)
-                    label_hint = tokens[0]
+                    ep = _parse_endpoint_token_with_label(tokens[1], norm_default_proto)
+                    parsed = ep[:5]
+                    label_hint = tokens[0] or ep[5]
                 except ProxyParseError:
                     try:
                         h = normalize_host(tokens[0])
@@ -352,8 +390,9 @@ def parse_proxy_text(text: str, *, default_protocol: str = "http") -> dict[str, 
                     parsed = (norm_default_proto, h, p, u, pw)
             else:
                 # Try last token as endpoint and preceding text as label: `美国 US isp.decodo.com:10001:u:p`
-                parsed = _parse_endpoint_token(tokens[-1], norm_default_proto)
-                label_hint = " ".join(tokens[:-1])
+                ep = _parse_endpoint_token_with_label(tokens[-1], norm_default_proto)
+                parsed = ep[:5]
+                label_hint = " ".join(tokens[:-1]) or ep[5]
 
     protocol, host, port, username, password = parsed
     username = username if username else None
@@ -364,7 +403,7 @@ def parse_proxy_text(text: str, *, default_protocol: str = "http") -> dict[str, 
     for part in (username, password):
         if part is not None and _CONTROL_CHARS_RE.search(part):
             raise ProxyParseError("代理账号或密码包含无效控制字符")
-    if username and ":" in username and protocol != "socks5":
+    if username and ":" in username and protocol not in ("socks5", "socks5-tls"):
         raise ProxyParseError("HTTP/HTTPS 代理用户名不能包含冒号")
 
     sticky_ip = None

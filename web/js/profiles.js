@@ -1082,7 +1082,7 @@ function fillProxyChoices(prefix, selected) {
   const choices = [["", chromium ? "系统网络" : "不使用代理"]];
   const unavailable = new Set();
   for (const p of state.proxies) {
-    const compatible = p.chromium_compatible ?? ["http", "https", "socks5"].includes(p.protocol);
+    const compatible = p.chromium_compatible ?? ["http", "https", "socks5", "socks5-tls"].includes(p.protocol);
     if (chromium && !compatible) {
       choices.push([p.id, p.name + "（Chromium 不支持）"]);
       unavailable.add(p.id);

@@ -773,6 +773,29 @@ def put_settings(request: Request, payload: dict[str, Any]):
                     "message": "自定义 Widevine CDM 目录无效（需包含 manifest.json 与当前架构的 _platform_specific 动态库）",
                 },
             )
+    if "api_allow_lan" in payload:
+        raw_lan = payload["api_allow_lan"]
+        if isinstance(raw_lan, bool):
+            payload["api_allow_lan"] = raw_lan
+        elif isinstance(raw_lan, int) and raw_lan in (0, 1):
+            payload["api_allow_lan"] = bool(raw_lan)
+        elif isinstance(raw_lan, str) and raw_lan.strip().lower() in ("true", "1", "yes", "on", "false", "0", "no", "off"):
+            payload["api_allow_lan"] = raw_lan.strip().lower() in ("true", "1", "yes", "on")
+        else:
+            raise HTTPException(
+                422,
+                detail={"code": "INVALID_API_ALLOW_LAN", "message": "api_allow_lan 必须为布尔值（true / false）"},
+            )
+    if "agent_mcp_servers" in payload:
+        from ..core import agent_mcp
+
+        try:
+            payload["agent_mcp_servers"] = agent_mcp.validate_and_encrypt_servers(payload["agent_mcp_servers"])
+        except ValueError as exc:
+            raise HTTPException(
+                422,
+                detail={"code": "INVALID_AGENT_MCP_SERVERS", "message": str(exc)},
+            ) from exc
     allowed = set(config.DEFAULTS)
     for key, value in payload.items():
         if key in allowed:
@@ -799,6 +822,10 @@ def put_settings(request: Request, payload: dict[str, Any]):
             db.set_setting(key, value)
             if key in ("proxy_relay_mode", "proxy_relay_url"):
                 proxy_settings.clear_all_relay_hints()
+            elif key == "agent_mcp_servers":
+                from ..core import agent_mcp
+
+                agent_mcp.clear_schema_cache()
             if key == "widevine_cdm_mode":
                 db.set_setting("widevine_auto_migrated_notice", False)
             elif key == "background_resident":

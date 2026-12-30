@@ -739,7 +739,14 @@ def _resolve_adspower_proxy(conn: sqlite3.Connection, cfg: Any, ts: str) -> tupl
     ptype = str(cfg.get("proxy_type") or cfg.get("proxy_soft") or "").strip().lower()
     if ptype in _DIRECT_PROXY_TYPES or str(cfg.get("proxy_soft") or "").strip().lower() == "no_proxy":
         return None, True, None
-    proto = "socks5" if "socks" in ptype else ("https" if ptype == "https" else "http")
+    if ptype in ("socks5-tls", "socks5+tls", "socks5_tls", "socks5s", "socks5hs"):
+        proto = "socks5-tls"
+    elif "socks" in ptype:
+        proto = "socks5"
+    elif ptype == "https":
+        proto = "https"
+    else:
+        proto = "http"
     raw_host = str(cfg.get("proxy_host") or "").strip()
     raw_port = cfg.get("proxy_port")
     if not raw_host or raw_port in (None, ""):

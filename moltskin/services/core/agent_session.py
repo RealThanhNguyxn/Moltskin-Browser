@@ -64,6 +64,7 @@ class AgentSession:
     attached_endpoints: list[dict[str, Any]] = field(default_factory=list)
     workspace: str = ""
     input_mode: str = "auto"
+    max_tool_rounds: int | None = None
     scrape_window: str = ""  # collection window chosen via the card in this conversation
     scrape_allow_ops: bool = False
     touched_profile_ids: set[str] = field(default_factory=set)
@@ -426,6 +427,7 @@ class _AgentSessionMixin:
         mode: str = "",
         input_mode: str = "",
         model: str = "",
+        max_tool_rounds: int | None = None,
         pinned_profile_ids: list[str] | None = None,
         attached_endpoints: list[dict[str, Any]] | None = None,
         attached_media: list[dict[str, Any]] | None = None,
@@ -443,6 +445,7 @@ class _AgentSessionMixin:
             sess.paused_profile_id = ""
             sess.pause_reason = ""
             sess.workspace = (workspace or "").strip().lower()[:32]
+            sess.max_tool_rounds = max_tool_rounds
             sess.skill_documents.clear()
             sess.requested_skill = None
             sess.attached_endpoints = list(attached_endpoints or [])

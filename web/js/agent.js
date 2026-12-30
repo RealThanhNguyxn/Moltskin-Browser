@@ -472,6 +472,7 @@ async function sendAgentPrompt(customText, turnOpts = null) {
     mode: agentState.mode,
     input_mode: agentState.inputMode,
     model: `${agentState.provider}::${agentState.model}`,
+    max_tool_rounds: agentState.maxToolRounds,
     pinned_profile_ids: sentPinned,
     attached_endpoints: sentEndpoints,
     attached_media: sentMedia,

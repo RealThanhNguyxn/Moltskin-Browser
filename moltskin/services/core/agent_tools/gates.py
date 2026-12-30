@@ -321,6 +321,13 @@ def describe_tool_call(tool_name: str, args: dict[str, Any]) -> tuple[str, str, 
         )
         suffix = f" 等 {len(steps)} 步" if len(steps) > 4 else (f"（{len(steps)} 步）" if steps else "")
         return (f"执行网页动作 · {p_tag}", f"{acts}{suffix}", prof)
+    if tool_name.startswith("mcp__"):
+        from .. import agent_mcp
+
+        parts = agent_mcp.resolve_tool_target(tool_name)
+        if parts is not None:
+            srv, remote_tool = parts
+            return (f"外部 MCP · {srv} / {remote_tool}", json.dumps(args, ensure_ascii=False)[:80], prof)
     return (tool_name, json.dumps(args, ensure_ascii=False)[:80], prof)
 
 
@@ -351,6 +358,10 @@ def _needs_confirmation(
         pids = _extract_target_profile_ids(tool_name, args)
         if pids and all(pid in approved_profiles_in_turn for pid in pids):
             return None
+        return "account"
+    # External MCP tools can perform arbitrary remote/local side effects; require human
+    # confirmation in both `confirm_account` and `confirm_publish` modes (only `auto` bypasses).
+    if tool_name.startswith("mcp__"):
         return "account"
     if mode == "confirm_publish":
         return None

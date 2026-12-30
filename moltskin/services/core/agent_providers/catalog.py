@@ -34,6 +34,9 @@ DEEPSEEK_MODELS = ("deepseek-chat", "deepseek-flash", "deepseek-reasoner", "deep
 AGENT_MODES = ("confirm_account", "confirm_publish", "auto")
 AGENT_INPUT_MODES = ("auto", "fast", "human")
 VALID_PROTOCOLS = ("openai", "anthropic")
+DEFAULT_MAX_TOOL_ROUNDS = 20
+MIN_MAX_TOOL_ROUNDS = 5
+MAX_MAX_TOOL_ROUNDS = 100
 _CUSTOM_PROVIDER_ID_RE = re.compile(r"^custom_[a-z0-9]{6,16}$")
 _MAX_CUSTOM_PROVIDERS = 30
 
@@ -41,8 +44,39 @@ SETTING_API_KEY = "agent_deepseek_key"
 SETTING_MODEL = "agent_deepseek_model"
 SETTING_MODE = "agent_default_mode"
 SETTING_INPUT_MODE = "agent_default_input_mode"
+SETTING_MAX_TOOL_ROUNDS = "agent_max_tool_rounds"
 SETTING_PROVIDER = "agent_active_provider"
 SETTING_PROVIDER_VAULT = "agent_provider_profiles"
+
+
+def normalize_max_tool_rounds(
+    raw: Any,
+    *,
+    default: int = DEFAULT_MAX_TOOL_ROUNDS,
+    strict: bool = False,
+) -> int:
+    """Validate or clamp Side Agent max tool rounds per turn (5..100, default 20)."""
+    if raw is None or (isinstance(raw, str) and not raw.strip()):
+        if strict:
+            raise ValueError(f"单轮最大工具执行轮次需为 {MIN_MAX_TOOL_ROUNDS}–{MAX_MAX_TOOL_ROUNDS} 之间的整数")
+        return default
+    if isinstance(raw, bool):
+        if strict:
+            raise ValueError(f"单轮最大工具执行轮次需为 {MIN_MAX_TOOL_ROUNDS}–{MAX_MAX_TOOL_ROUNDS} 之间的整数")
+        return default
+    try:
+        if isinstance(raw, float) and not raw.is_integer():
+            raise ValueError("non-integer")
+        val = int(str(raw).strip()) if isinstance(raw, str) else int(raw)
+    except (TypeError, ValueError) as exc:
+        if strict:
+            raise ValueError(f"单轮最大工具执行轮次需为 {MIN_MAX_TOOL_ROUNDS}–{MAX_MAX_TOOL_ROUNDS} 之间的整数") from exc
+        return default
+    if val < MIN_MAX_TOOL_ROUNDS or val > MAX_MAX_TOOL_ROUNDS:
+        if strict:
+            raise ValueError(f"单轮最大工具执行轮次需在 {MIN_MAX_TOOL_ROUNDS}–{MAX_MAX_TOOL_ROUNDS} 轮之间")
+        return max(MIN_MAX_TOOL_ROUNDS, min(MAX_MAX_TOOL_ROUNDS, val))
+    return val
 
 AGENT_PROVIDERS: dict[str, dict[str, Any]] = {
     "deepseek": {

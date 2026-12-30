@@ -1000,6 +1000,26 @@
                     </button>
                   </div>
                 </div>
+
+                <div class="ai-mode-sec ai-rounds-sec">
+                  <div class="ai-rounds-head">
+                    <span class="ai-cfg-label">单轮最大工具执行轮次</span>
+                    <span class="ai-rounds-hint">默认 20 轮，支持 5–100 轮；连续失败仍会自动熔断保护</span>
+                  </div>
+                  <div class="ai-rounds-bar" id="sAgentRoundsBar">
+                    <div class="pref-seg ai-rounds-seg" id="sAgentRoundsChips" role="radiogroup" aria-label="单轮最大工具执行轮次">
+                      <button type="button" class="active" data-ai-rounds="20" role="radio" aria-checked="true">20 轮 · 默认</button>
+                      <button type="button" data-ai-rounds="40" role="radio" aria-checked="false">40 轮 · 复杂任务</button>
+                      <button type="button" data-ai-rounds="60" role="radio" aria-checked="false">60 轮 · 长链路</button>
+                      <button type="button" data-ai-rounds="100" role="radio" aria-checked="false">100 轮 · 深度托管</button>
+                    </div>
+                    <div class="ai-rounds-custom">
+                      <span class="ai-rounds-custom-lbl">自定义</span>
+                      <input type="number" class="ai-rounds-input" id="sAgentMaxRoundsInput" min="5" max="100" step="1" value="20" aria-label="自定义轮次上限">
+                      <button type="button" class="btn small" id="sAgentMaxRoundsApply">应用</button>
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
           </div>

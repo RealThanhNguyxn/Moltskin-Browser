@@ -50,7 +50,7 @@ _CTRL_CHAR_RE = re.compile(r"[\x00-\x1f\x7f-\x9f\ud800-\udfff]")
 _FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
 _PLAIN_NUM_RE = re.compile(r"^[+-]?\d+(?:\.\d+)?$")
 _IP_PORT_LIKE_RE = re.compile(
-    r"^(?:(?:https?|socks5h?)://|\d{1,3}(?:\.\d{1,3}){3}:\d{1,5}|[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}:\d{1,5})",
+    r"^(?:(?:https?|socks5(?:h|s|hs|-tls|\+tls|_tls)?)://|\d{1,3}(?:\.\d{1,3}){3}:\d{1,5}|[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}:\d{1,5})",
     re.I,
 )
 _EMAIL_LIKE_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")

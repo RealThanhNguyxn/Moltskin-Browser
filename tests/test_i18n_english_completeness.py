@@ -81,6 +81,14 @@ def test_i18n_20langs_and_rtl_switching_cover_all_static_html_and_dynamic_patter
         "当前云端为 v4（Bob），确定用本机配置和 Cookie 覆盖吗？",
         "确认期间云端版本已变为 v5，请重新核对后再覆盖",
         "此窗口的占用者已变更，请刷新后重新确认",
+        "20轮",
+        "40 轮",
+        "单轮工具上限：40 轮（点击调整）",
+        "已将单轮最大工具执行轮次调整为 40 轮",
+        "已达单轮工具上限（20 轮），可直接一键继续或调高轮次上限。",
+        "继续执行",
+        "调高轮次上限",
+        "单轮最大工具执行轮次需为 5–100 之间的整数",
     ]
     all_inputs = sorted(static_strings | set(dynamic_samples))
 

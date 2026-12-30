@@ -12,7 +12,13 @@ import uuid
 from . import agent_vision, cdp, db, live_view
 from .agent_context import _sanitize_tool_call_history, build_scoped_llm_messages
 from .agent_memory import _ordered_profiles_with_seq, _profile_brief, _strip_dir
-from .agent_providers import AgentError, resolve_model_target
+from .agent_providers import (
+    DEFAULT_MAX_TOOL_ROUNDS,
+    SETTING_MAX_TOOL_ROUNDS,
+    AgentError,
+    normalize_max_tool_rounds,
+    resolve_model_target,
+)
 from .agent_session import AgentSession, PendingConfirmation, _sse
 from .agent_sop import maybe_schedule_post_turn_sop_distill
 from .agent_stream import stream_deepseek_completion
@@ -44,9 +50,19 @@ class _AgentExecutorMixin:
         api_key: str,
         completion_fn: Callable[..., Iterator[dict[str, Any]]],
         cancel_ev: threading.Event | None = None,
+        max_rounds: int | None = None,
     ) -> Iterator[str]:
         ev_flag = cancel_ev or sess.cancel_event
-        max_rounds = 20
+        raw_rounds = (
+            max_rounds
+            if max_rounds is not None
+            else (
+                sess.max_tool_rounds
+                if sess.max_tool_rounds is not None
+                else db.get_setting(SETTING_MAX_TOOL_ROUNDS, DEFAULT_MAX_TOOL_ROUNDS)
+            )
+        )
+        max_rounds = normalize_max_tool_rounds(raw_rounds, default=DEFAULT_MAX_TOOL_ROUNDS)
         target_info = resolve_model_target(model, fallback_api_key=api_key)
         vision_support = agent_vision.model_vision_support(target_info["provider"], target_info["model"])
         vision_model_label = f"{target_info['provider_name']} / {target_info['model']}"
@@ -289,10 +305,19 @@ class _AgentExecutorMixin:
                     repeat_fail_count = 0
 
             if exhausted_rounds:
-                cap_txt = f"本轮已达到最大工具执行轮次（{max_rounds} 轮），已暂停继续自动执行。如需接着完成剩余步骤，请回复「继续」。"
+                cap_txt = f"本轮已达到最大工具执行轮次（{max_rounds} 轮），已暂停继续自动执行。如需接着完成剩余步骤，请点击下方「继续执行」或回复「继续」。"
                 sess.messages.append({"role": "assistant", "content": cap_txt})
                 sess.ui_events.append({"type": "bot_text", "text": cap_txt})
                 yield _sse({"type": "text", "delta": cap_txt})
+                limit_notice = {
+                    "type": "notice",
+                    "code": "MAX_ROUNDS_REACHED",
+                    "level": "warn",
+                    "max_rounds": max_rounds,
+                    "message": f"已达单轮工具上限（{max_rounds} 轮），可直接一键继续或调高轮次上限。",
+                }
+                sess.ui_events.append(limit_notice)
+                yield _sse(limit_notice)
 
             self._persist_session(sess)
             yield _sse({"type": "done", "awaiting_confirm": False})

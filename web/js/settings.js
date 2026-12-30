@@ -35,10 +35,35 @@ document.addEventListener("click", (ev) => {
     }
     return;
   }
+  const roundsChip = ev.target && ev.target.closest && ev.target.closest("#sAgentRoundsChips [data-ai-rounds]");
+  if (roundsChip) {
+    const val = roundsChip.getAttribute("data-ai-rounds");
+    if (val && typeof window.saveAgentMaxToolRounds === "function") {
+      window.saveAgentMaxToolRounds(val);
+    }
+    return;
+  }
+  const roundsApply = ev.target && ev.target.closest && ev.target.closest("#sAgentMaxRoundsApply");
+  if (roundsApply) {
+    const inp = $("sAgentMaxRoundsInput");
+    if (inp && typeof window.saveAgentMaxToolRounds === "function") {
+      window.saveAgentMaxToolRounds(inp.value);
+    }
+    return;
+  }
   const eyeBtn = ev.target && ev.target.closest && ev.target.closest("#sDeepseekKeyToggle");
   if (eyeBtn) {
     const inp = $("sDeepseekKey");
     if (inp) inp.type = inp.type === "password" ? "text" : "password";
+  }
+});
+
+document.addEventListener("keydown", (ev) => {
+  if (ev.key === "Enter" && ev.target && ev.target.id === "sAgentMaxRoundsInput") {
+    ev.preventDefault();
+    if (typeof window.saveAgentMaxToolRounds === "function") {
+      window.saveAgentMaxToolRounds(ev.target.value);
+    }
   }
 });
 

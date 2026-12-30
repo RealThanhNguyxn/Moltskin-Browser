@@ -566,7 +566,8 @@ The file contains configuration such as the browser engine, group, tags, headles
 | `proxy_check_url` | `https://ipinfo.io/json` | Proxy check endpoint |
 | `proxy_health_check_minutes` | 30 | Background proxy re-check interval, `0` = off |
 | `require_proxy_ok` | false | Refuse to launch when the proxy is not healthy |
-| `agent_mcp_servers` | [] | Operator-configured MCP servers (stdio / streamable-HTTP); their tools become Side Agent tools named `mcp__<server>__<tool>` and pass through the normal confirmation gates |
+| `api_allow_lan` | false | Let LAN clients reach the service by private-IP Host/Origin (panel HTML still never receives the injected master token; bind address stays explicit via `MOLTSKIN_HOST` / `--host`) |
+| `agent_mcp_servers` | [] | Operator-configured MCP servers (`stdio` / `http` (`streamable-http`) / `sse`, encrypted at rest and excluded from `GET /settings`); exposed as Side Agent tools (`mcp__<server>__<tool>`) and gated by human approval outside `auto` mode |
 
 `GET /logs?page=1&page_size=50&action=profile` — the total row count is returned
 in the `X-Total-Count` header so the body stays a plain array.

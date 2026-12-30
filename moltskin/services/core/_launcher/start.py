@@ -164,6 +164,7 @@ def _launch_impl(
     try:
         preproxy_port = proxy_settings.socks5_preproxy_port(proxy["protocol"], proxy["host"]) if proxy else None
         needs_auth_bridge = bool(proxy and (proxy.get("username") or proxy.get("password")))
+        needs_protocol_bridge = bool(proxy and proxy.get("protocol") == "socks5-tls")
         eff_relay_url, _ = proxy_settings.effective_relay_url()
         needs_relay_bridge = bool(
             proxy
@@ -171,7 +172,7 @@ def _launch_impl(
             and not proxy_settings.is_local_or_non_global_host(str(proxy.get("host") or ""))
             and (relay_mode == "always" or eff_relay_url)
         )
-        if proxy and (needs_auth_bridge or needs_relay_bridge or preproxy_port is not None):
+        if proxy and (needs_auth_bridge or needs_protocol_bridge or needs_relay_bridge or preproxy_port is not None):
             bridge = proxy_bridge_cls(proxy, relay_mode=relay_mode).start()
             _active_bridges[session_id] = bridge
             pending.bridge_sid = session_id

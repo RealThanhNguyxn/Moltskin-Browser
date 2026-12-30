@@ -10,7 +10,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, Body, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from ..core import db, geoip, launcher, proxy_checker, proxy_parser, security, social_accounts
+from ..core import db, geoip, launcher, proxy_checker, proxy_parser, proxy_settings, security, social_accounts
 from ..core.profile_helpers import get_profile_row, serialize_profile
 from ..core.proxy_settings import chromium_proxy_server, normalize_host
 from ..core.schemas import ProxyCreate, ProxyUpdate
@@ -72,7 +72,7 @@ class BatchProxyAssignRequest(BaseModel):
     proxy_ids: list[str] | None = Field(default=None, max_length=2000)
     proxy_id: str | None = Field(default=None, max_length=80)
     proxy_text: str | None = Field(default=None, max_length=524288)
-    default_protocol: Literal["http", "https", "socks5"] = "http"
+    default_protocol: Literal["http", "https", "socks5", "socks5-tls"] = "http"
 
 
 def _can_read_proxy_secrets(request: Request | None) -> bool:
@@ -139,9 +139,12 @@ def _bulk_proxy_fields(item: Any) -> dict:
     if not isinstance(item, dict):
         raise ValueError("代理条目必须为对象")
     protocol = item.get("protocol", "http")
-    if not isinstance(protocol, str) or protocol.lower() not in ("http", "https", "socks5"):
-        raise ValueError("协议必须是 HTTP、HTTPS 或 SOCKS5")
-    protocol = protocol.lower()
+    if not isinstance(protocol, str):
+        raise ValueError("协议必须是 HTTP、HTTPS、SOCKS5 或 SOCKS5-TLS")
+    try:
+        protocol = proxy_settings.normalize_proxy_protocol(protocol, "http")
+    except ValueError as exc:
+        raise ValueError("协议必须是 HTTP、HTTPS、SOCKS5 或 SOCKS5-TLS") from exc
     host = normalize_host(item.get("host"))
     port = item.get("port")
     if isinstance(port, str) and re.fullmatch(r"[0-9]{1,5}", port.strip()):
@@ -154,7 +157,7 @@ def _bulk_proxy_fields(item: Any) -> dict:
             raise ValueError("名称或凭据含无效字符")
     if password and not username:
         raise ValueError("提供密码时需要填写用户名")
-    if username and ":" in username and protocol != "socks5":
+    if username and ":" in username and protocol not in ("socks5", "socks5-tls"):
         raise ValueError("HTTP 代理用户名不能包含冒号")
     return {"name": name or f"{host}:{port}", "protocol": protocol, "host": host,
             "port": port, "username": username or None, "password": password or None}
@@ -180,10 +183,8 @@ def _upsert_custom_proxy(
     refresh_url: str | None = None,
     auto_refresh: bool | None = None,
 ) -> str:
-    clean_proto = (protocol or "http").strip().lower()
-    if clean_proto == "socks5h":
-        clean_proto = "socks5"
     try:
+        clean_proto = proxy_settings.normalize_proxy_protocol(protocol, "http")
         clean_host = normalize_host(host)
         chromium_proxy_server({"protocol": clean_proto, "host": clean_host, "port": int(port)})
     except ValueError as exc:
@@ -198,7 +199,7 @@ def _upsert_custom_proxy(
     clean_pass = password if password else None
     if clean_pass and not clean_user:
         raise HTTPException(422, detail={"code": "INVALID_PROXY", "message": "提供代理密码时必须填写用户名"})
-    if clean_user and ":" in clean_user and clean_proto != "socks5":
+    if clean_user and ":" in clean_user and clean_proto not in ("socks5", "socks5-tls"):
         raise HTTPException(422, detail={"code": "INVALID_PROXY", "message": "HTTP/HTTPS 代理用户名不能包含冒号"})
 
     candidates = conn.execute(
@@ -270,8 +271,12 @@ def list_proxies(request: Request):
 
 @router.post("/api/v1/proxies", status_code=201)
 def create_proxy(payload: ProxyCreate):
-    if payload.protocol not in ("http", "https", "socks5"):
-        raise HTTPException(422, detail={"code": "INVALID_PROXY", "message": "协议必须是 http/https/socks5"})
+    try:
+        clean_protocol = proxy_settings.normalize_proxy_protocol(payload.protocol, "http")
+    except ValueError:
+        raise HTTPException(
+            422, detail={"code": "INVALID_PROXY", "message": "协议必须是 http/https/socks5/socks5-tls"}
+        ) from None
     try:
         clean_refresh_url = proxy_checker.validate_refresh_url(payload.refresh_url)
         encrypted_refresh_url = proxy_checker.encrypt_refresh_url(clean_refresh_url)
@@ -283,7 +288,7 @@ def create_proxy(payload: ProxyCreate):
         conn.execute(
             "INSERT INTO proxies(id, name, protocol, host, port, username, password, refresh_url, auto_refresh, "
             "status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'unchecked', ?, ?)",
-            (proxy_id, payload.name, payload.protocol, payload.host, payload.port,
+            (proxy_id, payload.name, clean_protocol, payload.host, payload.port,
              payload.username, encrypt(payload.password), encrypted_refresh_url, int(bool(payload.auto_refresh)), ts, ts),
         )
     db.log("proxy.create", proxy_id, {"name": payload.name})
@@ -340,6 +345,13 @@ def bulk_create_proxies(payload: Any = Body(default=None)):
 @router.patch("/api/v1/proxies/{proxy_id}")
 def update_proxy(proxy_id: str, payload: ProxyUpdate):
     fields = payload.model_dump(exclude_unset=True)
+    if "protocol" in fields and fields["protocol"] is not None:
+        try:
+            fields["protocol"] = proxy_settings.normalize_proxy_protocol(fields["protocol"], "http")
+        except ValueError:
+            raise HTTPException(
+                422, detail={"code": "INVALID_PROXY", "message": "协议必须是 http/https/socks5/socks5-tls"}
+            ) from None
     if "refresh_url" in fields:
         try:
             fields["refresh_url"] = proxy_checker.encrypt_refresh_url(fields["refresh_url"])
@@ -536,11 +548,12 @@ def test_proxy_endpoint(payload: ProxyTestRequest):
     else:
         if not payload.host or not payload.port:
             raise HTTPException(422, detail={"code": "INVALID_PROXY", "message": "请填写代理主机和端口"})
-        protocol = (payload.protocol or "http").strip().lower()
-        if protocol == "socks5h":
-            protocol = "socks5"
-        if protocol not in ("http", "https", "socks5"):
-            raise HTTPException(422, detail={"code": "INVALID_PROXY", "message": "协议必须是 http/https/socks5"})
+        try:
+            protocol = proxy_settings.normalize_proxy_protocol(payload.protocol, "http")
+        except ValueError:
+            raise HTTPException(
+                422, detail={"code": "INVALID_PROXY", "message": "协议必须是 http/https/socks5/socks5-tls"}
+            ) from None
         try:
             host = normalize_host(payload.host)
         except ValueError as exc:

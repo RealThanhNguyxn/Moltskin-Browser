@@ -1119,6 +1119,21 @@ def _is_private_ip(hostname: str) -> bool:
         return False
 
 
+def _lan_api_allowed() -> bool:
+    """True when the operator opted into LAN access via the api_allow_lan setting (fail closed)."""
+    try:
+        raw = db.get_setting("api_allow_lan", False)
+    except Exception:  # noqa: BLE001 - settings unavailable during early startup
+        return False
+    if isinstance(raw, bool):
+        return raw
+    if isinstance(raw, int):
+        return raw != 0
+    if isinstance(raw, str):
+        return raw.strip().lower() in ("1", "true", "yes", "on")
+    return False
+
+
 def is_allowed_host(host_header: str, *, authenticated_api: bool = False) -> bool:
     """Reject DNS Rebinding hostnames (e.g. ``evil.com:8765``).
 
@@ -1128,6 +1143,9 @@ def is_allowed_host(host_header: str, *, authenticated_api: bool = False) -> boo
     - Allows private LAN IP literals on authenticated ``/api/v1/*`` calls so
       paired iOS/Android companions can connect over LAN without exposing
       unauthenticated ``GET /`` to arbitrary hostnames.
+    - With ``api_allow_lan`` enabled, private LAN IP literals are allowed on all
+      paths; panel HTML served off-loopback still never receives the injected
+      master token.
     """
     hostname = extract_hostname(host_header)
     if not hostname:
@@ -1138,13 +1156,13 @@ def is_allowed_host(host_header: str, *, authenticated_api: bool = False) -> boo
         return True
     if hostname in _extra_allowed_hosts():
         return True
-    if authenticated_api and _is_private_ip(hostname):
+    if _is_private_ip(hostname) and (authenticated_api or _lan_api_allowed()):
         return True
     return False
 
 
 def is_allowed_origin(origin_header: str) -> bool:
-    """Allow requests without Origin, or with loopback / explicitly allowed Origin."""
+    """Allow requests without Origin, loopback / explicitly allowed Origin, or private LAN IP origins when ``api_allow_lan`` is on."""
     raw = (origin_header or "").strip()
     if not raw:
         return True
@@ -1157,6 +1175,8 @@ def is_allowed_origin(origin_header: str) -> bool:
     if hostname in LOOPBACK_HOSTS:
         return True
     if os.environ.get("PYTEST_CURRENT_TEST") and hostname == "testserver":
+        return True
+    if _is_private_ip(hostname) and _lan_api_allowed():
         return True
     return hostname in _extra_allowed_hosts()
 

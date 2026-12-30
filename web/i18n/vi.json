@@ -5947,7 +5947,25 @@
     "安装 moltskin-browser Skill 与受限 MCP 令牌后，Claude Code、Codex、Antigravity、DeepSeek Harness (dsh)、OpenCode、Gemini CLI、Cursor、Windsurf、Cline 等外部 Agent 可直接操控多环境浏览器；默认按本机检测到的工具签发独立可撤销的 msk_ 令牌，无法读取密码库、API Key 或导出 Cookie。": "Sau khi cài Skill moltskin-browser và token MCP giới hạn, Claude Code, Codex, Antigravity, DeepSeek Harness (dsh), OpenCode, Gemini CLI, Cursor, Windsurf, Cline có thể điều khiển trình duyệt đa hồ sơ trực tiếp. Mặc định cấp token msk_ độc lập có thể thu hồi, không thể đọc kho mật khẩu, API Key hay xuất Cookie.",
     "Agent Skills 通用目录": "Thư mục Agent Skills dùng chung",
     "跨工具通用标准（Codex / dsh / OpenCode / Amp 等共享）": "Chuẩn dùng chung (Codex / dsh / OpenCode / Amp)",
-    "跨工具通用标准（Codex / dsh / Pi / omp / OpenCode / Amp 等共享）": "Chuẩn dùng chung (Codex / dsh / Pi / omp / OpenCode / Amp)"
+    "跨工具通用标准（Codex / dsh / Pi / omp / OpenCode / Amp 等共享）": "Chuẩn dùng chung (Codex / dsh / Pi / omp / OpenCode / Amp)",
+    "单轮最大工具执行轮次": "Số vòng gọi công cụ tối đa mỗi lượt",
+    "默认 20 轮，支持 5–100 轮；连续失败仍会自动熔断保护": "Mặc định 20 vòng (hỗ trợ 5–100); lỗi liên tiếp vẫn tự động ngắt bảo vệ",
+    "20 轮 · 默认": "20 · Mặc định",
+    "40 轮 · 复杂任务": "40 · Phức tạp",
+    "60 轮 · 长链路": "60 · Chuỗi dài",
+    "100 轮 · 深度托管": "100 · Tự động sâu",
+    "自定义轮次上限": "Giới hạn vòng tùy chỉnh",
+    "应用": "Áp dụng",
+    "默认": "Mặc định",
+    "适合常规浏览、查询与单步操作，稳健省 Token": "Phù hợp duyệt web thông thường, tra cứu và thao tác đơn để tiết kiệm token",
+    "适合多页面跳转、批量填表与完整发帖流程": "Phù hợp chuyển nhiều trang, điền biểu mẫu và quy trình đăng bài đầy đủ",
+    "适合长链路运营、多窗口协同与连续素材处理": "Phù hợp quy trình dài, phối hợp nhiều cửa sổ và xử lý media liên tục",
+    "深度长任务托管上限，连续失败仍会自动熔断保护": "Mức tối đa cho tác vụ dài tự động; cơ chế ngắt khi lỗi liên tiếp vẫn bật",
+    "自定义 (5–100)": "Tùy chỉnh (5–100)",
+    "继续执行": "Tiếp tục",
+    "调高轮次上限": "Tăng giới hạn vòng",
+    "单轮最大工具执行轮次需为 5–100 之间的整数": "Số vòng tối đa phải là số nguyên từ 5 đến 100",
+    "保存轮次上限失败": "Không thể lưu giới hạn vòng"
   },
   "tpl": [
     [
@@ -7969,6 +7987,18 @@
     [
       "统一设置已选 ${X} 个环境下次打开时的启动页面",
       "Set startup page on next launch for ${1} selected profiles"
+    ],
+    [
+      "单轮工具上限：${X} 轮（点击调整）",
+      "Giới hạn mỗi lượt: ${1} vòng (nhấp để đổi)"
+    ],
+    [
+      "已将单轮最大工具执行轮次调整为 ${X} 轮",
+      "Đã cập nhật số vòng gọi công cụ tối đa thành ${1}"
+    ],
+    [
+      "已达单轮工具上限（${X} 轮），可直接一键继续或调高轮次上限。",
+      "Đã đạt giới hạn công cụ mỗi lượt (${1} vòng). Bạn có thể tiếp tục ngay hoặc tăng giới hạn."
     ]
   ]
 }

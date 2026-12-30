@@ -62,13 +62,36 @@ def normalize_host(value: str) -> str:
     return host
 
 
+SUPPORTED_PROXY_PROTOCOLS = ("http", "https", "socks5", "socks5-tls")
+SOCKS5_PROTOCOLS = ("socks5", "socks5-tls")
+_SOCKS5_TLS_ALIASES = frozenset({"socks5-tls", "socks5+tls", "socks5_tls", "socks5s", "socks5hs"})
+
+
+def normalize_proxy_protocol(raw: str | None, default: str = "http") -> str:
+    """规范化代理协议名（支持 http / https / socks5 / socks5-tls 及常见别名）。"""
+    if not raw:
+        return default
+    p = str(raw).strip().lower()
+    if p in _SOCKS5_TLS_ALIASES:
+        return "socks5-tls"
+    if p in ("socks5", "socks5h", "socks"):
+        return "socks5"
+    if p in ("http", "https"):
+        return p
+    raise ValueError(f"不支持的代理协议：{raw}（仅支持 HTTP、HTTPS、SOCKS5、SOCKS5-TLS）")
+
+
+def is_socks5_protocol(protocol: str | None) -> bool:
+    return str(protocol or "").strip().lower() in (*SOCKS5_PROTOCOLS, "socks5h", *_SOCKS5_TLS_ALIASES)
+
+
 def chromium_proxy_server(proxy) -> str:
-    # Credentials are consumed by the loopback proxy bridge, never by the
-    # Chromium command line. This helper only validates the upstream endpoint.
+    # Credentials and TLS-wrapped SOCKS5 are consumed by the loopback proxy bridge,
+    # never by the Chromium command line. This helper only validates the upstream endpoint.
     protocol = proxy["protocol"]
     port = proxy["port"]
-    if protocol not in ("http", "https", "socks5"):
-        raise ValueError("Chromium 代理协议须为 HTTP、HTTPS 或 SOCKS5")
+    if protocol not in SUPPORTED_PROXY_PROTOCOLS:
+        raise ValueError("Chromium 代理协议须为 HTTP、HTTPS、SOCKS5 或 SOCKS5-TLS")
     if type(port) is not int or not 1 <= port <= 65535:
         raise ValueError("代理端口须在 1 至 65535 之间")
     return f"{protocol}://{normalize_host(proxy['host'])}:{port}"
@@ -109,6 +132,11 @@ def system_proxy_url() -> str | None:
         return None
 
 
+def normalize_proxy_url_scheme(raw_url: str) -> str:
+    """Rewrite RFC-invalid underscore proxy schemes (e.g. ``socks5_tls://``) before ``urlsplit``."""
+    return re.sub(r"^socks5_tls://", "socks5-tls://", raw_url, flags=re.IGNORECASE)
+
+
 def parse_relay_url(raw_url: str | None) -> dict[str, Any] | None:
     """Parse a system proxy URL into ``{protocol, host, port, username, password, url}``."""
     text = str(raw_url or "").strip()
@@ -116,11 +144,14 @@ def parse_relay_url(raw_url: str | None) -> dict[str, Any] | None:
         return None
     if "://" not in text:
         text = f"http://{text}"
+    text = normalize_proxy_url_scheme(text)
     parsed = urlsplit(text)
     scheme = (parsed.scheme or "http").strip().lower()
-    if scheme in ("socks", "socks5h"):
+    if scheme in _SOCKS5_TLS_ALIASES:
+        scheme = "socks5-tls"
+    elif scheme in ("socks", "socks5h"):
         scheme = "socks5"
-    if scheme not in ("http", "https", "socks5"):
+    if scheme not in SUPPORTED_PROXY_PROTOCOLS:
         return None
     host = (parsed.hostname or "").strip()
     try:
@@ -167,7 +198,7 @@ def validate_custom_relay_url(raw_url: str | None) -> str:
     password = parsed["password"]
     if password and not username:
         raise ValueError("前置代理填写密码时需要同时提供用户名")
-    if username and ":" in username and parsed["protocol"] != "socks5":
+    if username and ":" in username and parsed["protocol"] not in SOCKS5_PROTOCOLS:
         raise ValueError("HTTP 前置代理用户名不能包含冒号")
     auth = ""
     if username:
@@ -194,7 +225,9 @@ def decrypt_relay_url(stored: str | None) -> str:
     raw = str(stored or "").strip()
     if not raw:
         return ""
-    if "://" in raw and raw.split("://", 1)[0].lower() in ("http", "https", "socks", "socks5", "socks5h"):
+    if "://" in raw and raw.split("://", 1)[0].lower() in (
+        "http", "https", "socks", "socks5", "socks5h", *_SOCKS5_TLS_ALIASES
+    ):
         return raw
     try:
         return (decrypt(raw) or "").strip()
@@ -251,7 +284,7 @@ def is_local_or_non_global_host(host: str) -> bool:
 def socks5_preproxy_port(protocol: str, host: str) -> int | None:
     """Optional explicit local HTTP CONNECT pre-proxy port for non-loopback SOCKS5 endpoints."""
     raw = os.environ.get("MOLTSKIN_SOCKS5_PREPROXY_PORT", "").strip()
-    if not raw or str(protocol or "").strip().lower() not in ("socks5", "socks5h"):
+    if not raw or not is_socks5_protocol(protocol):
         return None
     clean = normalize_host(host)
     if clean == "localhost" or clean.endswith(".localhost"):

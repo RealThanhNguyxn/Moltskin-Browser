@@ -20,7 +20,7 @@ function destroyOnTimeout() {
 
 function connectUpstream(upstream, client) {
   return new Promise((resolve, reject) => {
-    const secure = upstream.protocol === "https";
+    const secure = upstream.protocol === "https" || upstream.protocol === "socks5-tls";
     const opts = { host: upstream.host, port: upstream.port };
     const socket = secure
       ? tls.connect({ ...opts, servername: net.isIP(opts.host) ? undefined : opts.host })
@@ -304,7 +304,7 @@ export class ProxyBridge {
   async _handleConnect(req, clientSock, head) {
     const { host, port } = splitHostPort(req.url || "", 443);
     const upstreamSock =
-      this.upstream.protocol === "socks5"
+      this.upstream.protocol === "socks5" || this.upstream.protocol === "socks5-tls"
         ? await openSocks5Tunnel(this.upstream, host, port, clientSock)
         : await openHttpUpstreamTunnel(this.upstream, host, port, clientSock);
 
@@ -332,7 +332,7 @@ export class ProxyBridge {
     const headers = { ...req.headers, host: targetUrl.host, connection: "close" };
     delete headers["proxy-authorization"];
     delete headers["proxy-connection"];
-    const socks = this.upstream.protocol === "socks5";
+    const socks = this.upstream.protocol === "socks5" || this.upstream.protocol === "socks5-tls";
     const secure = this.upstream.protocol === "https";
     const options = { method: req.method, headers, path: req.url, agent: false };
     if (socks) {
@@ -393,22 +393,27 @@ export async function resolveProxy(proxyUrl) {
   if (!raw) {
     return { proxyServer: "", bridge: null };
   }
-  const normalized = raw.includes("://") ? raw : `http://${raw}`;
+  const withScheme = raw.includes("://") ? raw : `http://${raw}`;
+  const normalized = withScheme.replace(/^socks5_tls:\/\//i, "socks5-tls://");
   const parsed = new URL(normalized);
   let protocol = parsed.protocol.replace(/:$/, "").toLowerCase();
-  if (protocol === "socks5h") protocol = "socks5";
-  if (!["http", "https", "socks5"].includes(protocol)) {
-    throw new Error(`Unsupported proxy protocol: ${protocol} (expected http, https, or socks5)`);
+  if (["socks5-tls", "socks5+tls", "socks5_tls", "socks5s", "socks5hs"].includes(protocol)) {
+    protocol = "socks5-tls";
+  } else if (protocol === "socks5h") {
+    protocol = "socks5";
+  }
+  if (!["http", "https", "socks5", "socks5-tls"].includes(protocol)) {
+    throw new Error(`Unsupported proxy protocol: ${protocol} (expected http, https, socks5, or socks5-tls)`);
   }
   const host = parsed.hostname.replace(/^\[|\]$/g, "");
   if (!host) {
     throw new Error(`Invalid proxy URL (missing host): ${proxyUrl}`);
   }
-  const port = Number(parsed.port) || (protocol === "socks5" ? 1080 : protocol === "https" ? 443 : 8080);
+  const port = Number(parsed.port) || (protocol === "socks5" ? 1080 : (protocol === "https" || protocol === "socks5-tls") ? 443 : 8080);
   const username = parsed.username ? decodeURIComponent(parsed.username) : "";
   const password = parsed.password ? decodeURIComponent(parsed.password) : "";
 
-  if (username || password || protocol === "https") {
+  if (username || password || protocol === "https" || protocol === "socks5-tls") {
     const bridge = await new ProxyBridge({ protocol, host, port, username, password }).start();
     return { proxyServer: bridge.url, bridge };
   }

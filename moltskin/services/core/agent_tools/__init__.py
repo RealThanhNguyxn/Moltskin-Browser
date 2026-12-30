@@ -58,10 +58,12 @@ TOOL_HANDLERS: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
 def execute_agent_tool(tool_name: str, args: dict[str, Any]) -> dict[str, Any]:
     """Execute one agent tool via the core registry or active plugin tool handlers."""
     handler = TOOL_HANDLERS.get(tool_name)
+    is_mcp = False
     if handler is None and tool_name.startswith("mcp__"):
         from .. import agent_mcp
 
         handler = agent_mcp.mcp_tool_handler(tool_name)
+        is_mcp = handler is not None
     if handler is None:
         from .. import extensions_loader
 
@@ -69,6 +71,8 @@ def execute_agent_tool(tool_name: str, args: dict[str, Any]) -> dict[str, Any]:
     if handler is None:
         raise AgentError(f"未知的工具调用：{tool_name}")
     out = handler(args)
+    if is_mcp and isinstance(out, dict) and out.get("ok") is False:
+        raise AgentError(str(out.get("message") or out.get("error") or f"MCP 工具调用失败：{tool_name}"))
     if isinstance(out, dict):
         if "result" not in out:
             out = {**out, "result": out.get("data")}

@@ -308,7 +308,7 @@ async def _open_via_relay(
     relay_host = relay["host"].strip("[]")
     relay_port = int(relay["port"])
     relay_proto = relay["protocol"]
-    relay_ssl = ssl.create_default_context() if relay_proto == "https" else None
+    relay_ssl = ssl.create_default_context() if relay_proto in ("https", "socks5-tls") else None
     try:
         reader, writer = await asyncio.wait_for(
             asyncio.open_connection(
@@ -325,7 +325,7 @@ async def _open_via_relay(
 
     _set_nodelay(writer)
     try:
-        if relay_proto == "socks5":
+        if relay_proto in ("socks5", "socks5-tls"):
             await _socks5_handshake(
                 reader,
                 writer,
@@ -421,13 +421,15 @@ async def _socks5_connect(
     relay: dict | None = None,
     timeout: float = CONNECT_TIMEOUT,
 ) -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
+    proto = str(proxy.get("protocol") or "socks5").strip().lower()
+    use_tls = proto == "socks5-tls"
     if relay is None:
-        preproxy_port = proxy_settings.socks5_preproxy_port("socks5", str(proxy["host"]))
+        preproxy_port = proxy_settings.socks5_preproxy_port(proto, str(proxy["host"]))
         if preproxy_port is not None:
             relay = proxy_settings.parse_relay_url(f"http://127.0.0.1:{preproxy_port}")
     reader, writer = await _open_upstream_tcp(
         proxy,
-        with_tls=False,
+        with_tls=use_tls,
         relay=relay,
         timeout=timeout,
     )
@@ -439,7 +441,7 @@ async def _socks5_connect(
             host,
             port,
             timeout=CONNECT_TIMEOUT,
-            label="SOCKS5 代理",
+            label="SOCKS5-TLS 代理" if use_tls else "SOCKS5 代理",
         )
     except BaseException:
         await _close_writer(writer)
@@ -486,7 +488,7 @@ async def _upstream_tunnel(
     *,
     relay: dict | None = None,
 ) -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
-    if proxy["protocol"] == "socks5":
+    if proxy["protocol"] in ("socks5", "socks5-tls"):
         return await _socks5_connect(proxy, host, port, relay=relay)
     reader, writer = await _connect_upstream(proxy, relay=relay)
     return await _http_connect_tunnel(reader, writer, proxy, host, port)
@@ -689,17 +691,25 @@ class ProxyBridge:
         return await _open_upstream_tcp(self.proxy, with_tls=with_tls, relay=None)
 
     async def _open_tunnel(self, host: str, port: int) -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
-        if self.proxy["protocol"] == "socks5":
-            reader, writer = await self._open_upstream_stream(with_tls=False)
+        proto = self.proxy["protocol"]
+        if proto in ("socks5", "socks5-tls"):
+            use_tls = proto == "socks5-tls"
+            reader, writer = await self._open_upstream_stream(with_tls=use_tls)
             try:
                 await _socks5_handshake(
-                    reader, writer, self.proxy, host, port, timeout=CONNECT_TIMEOUT, label="SOCKS5 代理"
+                    reader,
+                    writer,
+                    self.proxy,
+                    host,
+                    port,
+                    timeout=CONNECT_TIMEOUT,
+                    label="SOCKS5-TLS 代理" if use_tls else "SOCKS5 代理",
                 )
             except BaseException:
                 await _close_writer(writer)
                 raise
             return reader, writer
-        reader, writer = await self._open_upstream_stream(with_tls=(self.proxy["protocol"] == "https"))
+        reader, writer = await self._open_upstream_stream(with_tls=(proto == "https"))
         return await _http_connect_tunnel(reader, writer, self.proxy, host, port)
 
     @property
@@ -844,7 +854,7 @@ class ProxyBridge:
             if not host:
                 raise ProxyBridgeError("HTTP 请求缺少目标主机")
 
-            if self.proxy["protocol"] == "socks5":
+            if self.proxy["protocol"] in ("socks5", "socks5-tls"):
                 upstream_reader, upstream_writer = await self._open_tunnel(host, port)
                 request_target = path
                 extra = ""

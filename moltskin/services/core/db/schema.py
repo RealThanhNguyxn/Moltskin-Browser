@@ -53,7 +53,7 @@ CREATE TABLE IF NOT EXISTS profile_compat_meta (
 CREATE TABLE IF NOT EXISTS proxies (
   id              TEXT PRIMARY KEY,
   name            TEXT NOT NULL,
-  protocol        TEXT NOT NULL CHECK (protocol IN ('http','https','socks5')),
+  protocol        TEXT NOT NULL CHECK (protocol IN ('http','https','socks5','socks5-tls')),
   host            TEXT NOT NULL,
   port            INTEGER NOT NULL,
   username        TEXT,

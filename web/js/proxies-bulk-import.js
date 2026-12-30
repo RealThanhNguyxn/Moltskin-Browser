@@ -114,11 +114,18 @@ function _tryParseClashYaml(text) {
   return entries.length ? entries : null;
 }
 
+function _normalizeBulkProtocol(raw) {
+  const p = String(raw || "http").trim().toLowerCase();
+  if (["socks5-tls", "socks5+tls", "socks5_tls", "socks5s", "socks5hs"].includes(p)) return "socks5-tls";
+  if (["socks5", "socks5h", "socks"].includes(p)) return "socks5";
+  return p;
+}
+
 function _expandPortRangeLine(line) {
   // Matches `[proto://]host:start-end[#prefix]` (max 500 ports per line)
-  const m = line.match(/^(?:(http|https|socks5):\/\/)?(\[[^\]]+\]|[^:\s/#@]+):(\d{1,5})-(\d{1,5})(?:\s*#\s*(.+))?$/i);
+  const m = line.match(/^(?:(http|https|socks5(?:-tls|\+tls|_tls|s|hs|h)?):\/\/)?(\[[^\]]+\]|[^:\s/#@]+):(\d{1,5})-(\d{1,5})(?:\s*#\s*(.+))?$/i);
   if (!m) return null;
-  const proto = (m[1] || "http").toLowerCase();
+  const proto = _normalizeBulkProtocol(m[1] || "http");
   const host = canonicalProxyHost(m[2]);
   const start = Number(m[3]);
   const end = Number(m[4]);
@@ -183,11 +190,15 @@ function splitProxyColumns(line) {
 }
 
 function parseProxyLine(line) {
-  let protocol = "http", host, port, username = "", password = "";
-  if (/^[a-z][a-z\d+.-]*:\/\//i.test(line)) {
-    const url = line.match(/^([a-z][a-z\d+.-]*):\/\/(?:([^@\s/?#\\]*)@)?(\[[^\]]+\]|[^:@\s/?#\\]+):(\d+)\/?$/i);
+  let protocol = "http", host, port, username = "", password = "", label = "";
+  if (/^[a-z][a-z\d+._-]*:\/\//i.test(line)) {
+    const url = line.match(/^([a-z][a-z\d+._-]*):\/\/(?:([^@\s/?#\\]*)@)?(\[[^\]]+\]|[^:@\s/?#\\]+):(\d+)\/?(?:#([^\s]+))?$/i);
     if (!url) throw new ProxyImportError("代理网址格式错误，需要主机和端口");
     [, protocol, , host, port] = url;
+    if (url[5]) {
+      try { label = decodeURIComponent(url[5].trim()); }
+      catch { label = url[5].trim(); }
+    }
     if (url[2] !== undefined) {
       const [user, ...rest] = url[2].split(":");
       if (!user) throw new ProxyImportError("代理网址缺少用户名");
@@ -197,34 +208,57 @@ function parseProxyLine(line) {
       } catch { throw new ProxyImportError("用户名或密码的百分号编码无效"); }
     }
   } else {
-    const compact = line.match(/^(\[[^\]]+\]|[^\[\]:\s,;]+):([^:\s,;]+)(?::([^:]*):(.*))?$/);
-    if (compact) {
+    const atCompact = line.match(/^([^@\s]+(?::[^@\s]*)?)@(\[[^\]]+\]|[^:@\s/#\\]+):(\d{1,5})(?:#([^\s]+))?$/);
+    const compact = atCompact ? null : line.match(/^(\[[^\]]+\]|[^\[\]:\s,;]+):([^:\s,;#]+)(?::([^:]*):(.*)|#([^\s]+))?$/);
+    if (atCompact) {
+      const [, creds, h, p, frag = ""] = atCompact;
+      host = h;
+      port = p;
+      const idx = creds.indexOf(":");
+      if (idx === -1) {
+        username = creds;
+      } else {
+        username = creds.slice(0, idx);
+        password = creds.slice(idx + 1);
+      }
+      if (frag) {
+        try { label = decodeURIComponent(frag.trim()); }
+        catch { label = frag.trim(); }
+      }
+    } else if (compact) {
       [, host, port, username = "", password = ""] = compact;
+      if (compact[5]) {
+        try { label = decodeURIComponent(compact[5].trim()); }
+        catch { label = compact[5].trim(); }
+      }
     } else {
       const fields = splitProxyColumns(line);
       const header = fields.map(field => field.toLowerCase());
       if (header[0] === "protocol") header.shift();
       if (header[0] === "host" && header[1] === "port" &&
           (header.length === 2 || (header.length === 4 && header[2] === "username" && header[3] === "password"))) return null;
-      if (/^(http|https|socks5)$/i.test(fields[0])) protocol = fields.shift();
+      if (/^(http|https|socks5(?:-tls|\+tls|_tls|s|hs|h)?)$/i.test(fields[0])) protocol = fields.shift();
       if (fields.length !== 2 && fields.length !== 4) {
         throw new ProxyImportError("需要主机、端口；账号和密码请成对提供");
       }
       [host, port, username = "", password = ""] = fields;
     }
   }
-  protocol = protocol.toLowerCase();
-  if (!["http", "https", "socks5"].includes(protocol)) throw new ProxyImportError("仅支持 HTTP、HTTPS、SOCKS5");
+  protocol = _normalizeBulkProtocol(protocol);
+  if (!["http", "https", "socks5", "socks5-tls"].includes(protocol)) throw new ProxyImportError("仅支持 HTTP、HTTPS、SOCKS5、SOCKS5-TLS");
   host = canonicalProxyHost(host);
   if (!/^\d+$/.test(port) || Number(port) < 1 || Number(port) > 65535) {
     throw new ProxyImportError("端口必须是 1–65535 的整数");
   }
   if (password && !username) throw new ProxyImportError("填写密码时也需要用户名");
+  const isSocks = protocol === "socks5" || protocol === "socks5-tls";
   if ([username, password].some(part => /[\x00-\x1f\x7f-\x9f\uD800-\uDFFF]/u.test(part)) ||
-      (protocol !== "socks5" && username.includes(":"))) {
+      (!isSocks && username.includes(":"))) {
     throw new ProxyImportError("用户名或密码含有无效字符");
   }
-  return { protocol, host, port: Number(port), username: username || null, password };
+  const result = { protocol, host, port: Number(port), username: username || null, password };
+  if (label) result.name = label;
+  return result;
 }
 
 function parseProxyImport(text, existing = []) {
@@ -277,7 +311,7 @@ function parseProxyImport(text, existing = []) {
           rows.push({ line: entry.line, batchLine: ++batchSeq, status: "invalid", reason: err instanceof ProxyImportError ? err.message : "Clash listener 格式无效" });
         }
       } else {
-        if (!["http", "https", "socks", "socks5"].includes(rawType)) {
+        if (!["http", "https", "socks", "socks5", "socks5-tls", "socks5s"].includes(rawType)) {
           // When a full Clash config already declares local `listeners:`, skip tunnel-only `proxies:` silently.
           if (hasListeners) continue;
           rows.push({
@@ -288,7 +322,10 @@ function parseProxyImport(text, existing = []) {
           });
           continue;
         }
-        const proto = rawType === "socks" ? "socks5" : rawType;
+        const tlsEnabled = String(f.tls ?? "").trim().toLowerCase() === "true";
+        const proto = (rawType === "socks5-tls" || rawType === "socks5s" || ((rawType === "socks" || rawType === "socks5") && tlsEnabled))
+          ? "socks5-tls"
+          : (rawType === "socks" ? "socks5" : rawType);
         try {
           const host = canonicalProxyHost(String(f.server || ""));
           const port = Number(f.port);

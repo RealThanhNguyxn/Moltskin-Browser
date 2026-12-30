@@ -211,7 +211,7 @@ class ProfileMoveRequest(BaseModel):
 
 class ImportedProxy(BaseModel):
     name: str | None = None
-    protocol: Literal["http", "https", "socks5"] = "http"
+    protocol: Literal["http", "https", "socks5", "socks5-tls"] = "http"
     host: str = Field(min_length=1)
     port: int = Field(gt=0, lt=65536)
     username: str | None = None

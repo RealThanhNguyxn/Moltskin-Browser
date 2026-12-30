@@ -1005,6 +1005,38 @@
 .ai-mode-desc {
   font-size: 11.5px; color: var(--dim); line-height: 1.45;
 }
+.ai-rounds-sec {
+  padding-top: 4px;
+}
+.ai-rounds-head {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap;
+}
+.ai-rounds-hint {
+  font-size: 11.5px; color: var(--dim); line-height: 1.45;
+}
+.ai-rounds-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px 12px; flex-wrap: wrap;
+}
+.ai-rounds-seg {
+  flex-wrap: wrap;
+}
+.ai-rounds-custom {
+  display: inline-flex; align-items: center; gap: 6px; margin-inline-start: auto; flex-shrink: 0;
+}
+.ai-rounds-custom-lbl {
+  font-size: 12px; color: var(--dim); white-space: nowrap;
+}
+.ai-rounds-input {
+  width: 68px; height: 30px; padding: 0 8px; border-radius: 8px;
+  border: 1px solid var(--border); background: var(--panel); color: var(--text);
+  font: inherit; font-size: 12.5px; font-variant-numeric: tabular-nums;
+}
+.ai-rounds-input:focus {
+  outline: none; border-color: var(--accent);
+}
+.ai-rounds-custom .btn.small {
+  height: 30px; padding: 0 11px; border-radius: 8px;
+}
 
 .ai-cfg-foot {
   display: flex; align-items: center; justify-content: space-between; gap: 10px 12px;

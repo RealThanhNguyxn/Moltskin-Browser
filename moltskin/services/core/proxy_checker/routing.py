@@ -61,11 +61,10 @@ def _proxy_url(
     username: str | None = None,
     password: str | None = None,
 ) -> str:
-    scheme = (protocol or "http").strip().lower()
-    if scheme == "socks5h":
-        scheme = "socks5"
-    if scheme not in ("http", "https", "socks5"):
-        raise ValueError(f"不支持的代理协议：{protocol}")
+    try:
+        scheme = proxy_settings.normalize_proxy_protocol(protocol, "http")
+    except ValueError:
+        raise ValueError(f"不支持的代理协议：{protocol}") from None
     clean_host = normalize_host(host)
     if ":" in clean_host and not clean_host.startswith("["):
         clean_host = f"[{clean_host}]"
@@ -85,13 +84,15 @@ def routed_proxy_url(proxy_url: str | None):
     if not proxy_url:
         yield proxy_url
         return
-    endpoint = urlsplit(proxy_url)
-    scheme = (endpoint.scheme or "").strip().lower()
-    if scheme == "socks5h":
-        scheme = "socks5"
+    endpoint = urlsplit(proxy_settings.normalize_proxy_url_scheme(proxy_url))
+    try:
+        scheme = proxy_settings.normalize_proxy_protocol(endpoint.scheme, "")
+    except ValueError:
+        yield proxy_url
+        return
     host = endpoint.hostname or ""
     port = endpoint.port
-    if scheme not in ("http", "https", "socks5") or not host or not port:
+    if scheme not in proxy_settings.SUPPORTED_PROXY_PROTOCOLS or not host or not port:
         yield proxy_url
         return
 
@@ -123,6 +124,15 @@ def routed_proxy_url(proxy_url: str | None):
     eff_relay = proxy_settings.configured_relay_url() or _facade("_system_proxy_url", _system_proxy_url)()
     if relay_mode != "off" and eff_relay and proxy_settings.can_relay_target(host, int(port), eff_relay):
         bridge = bridge_cls(proxy_cfg, relay_mode=relay_mode, relay_url=eff_relay).start()
+        try:
+            yield bridge.url
+        finally:
+            bridge.close()
+        return
+
+    # httpx 不原生支持 socks5-tls，需通过本地 ProxyBridge 转发
+    if scheme == "socks5-tls":
+        bridge = bridge_cls(proxy_cfg, relay_mode="off").start()
         try:
             yield bridge.url
         finally:

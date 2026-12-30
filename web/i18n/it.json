@@ -5947,7 +5947,25 @@
     "安装 moltskin-browser Skill 与受限 MCP 令牌后，Claude Code、Codex、Antigravity、DeepSeek Harness (dsh)、OpenCode、Gemini CLI、Cursor、Windsurf、Cline 等外部 Agent 可直接操控多环境浏览器；默认按本机检测到的工具签发独立可撤销的 msk_ 令牌，无法读取密码库、API Key 或导出 Cookie。": "Dopo aver installato la Skill moltskin-browser e il token MCP limitato, Claude Code, Codex, Antigravity, DeepSeek Harness (dsh), OpenCode, Gemini CLI, Cursor, Windsurf, Cline controllano i profili direttamente. Di default vengono emessi token msk_ revocabili che non possono leggere il vault, le API Key né esportare i cookie.",
     "Agent Skills 通用目录": "Directory universale Agent Skills",
     "跨工具通用标准（Codex / dsh / OpenCode / Amp 等共享）": "Standard cross-agent (condiviso da Codex / dsh / OpenCode / Amp)",
-    "跨工具通用标准（Codex / dsh / Pi / omp / OpenCode / Amp 等共享）": "Standard cross-agent (condiviso da Codex / dsh / Pi / omp / OpenCode / Amp)"
+    "跨工具通用标准（Codex / dsh / Pi / omp / OpenCode / Amp 等共享）": "Standard cross-agent (condiviso da Codex / dsh / Pi / omp / OpenCode / Amp)",
+    "单轮最大工具执行轮次": "Max round strumenti per turno",
+    "默认 20 轮，支持 5–100 轮；连续失败仍会自动熔断保护": "Predefinito 20 (supporta 5–100); gli errori consecutivi attivano comunque la protezione",
+    "20 轮 · 默认": "20 · Predef.",
+    "40 轮 · 复杂任务": "40 · Complesso",
+    "60 轮 · 长链路": "60 · Lungo",
+    "100 轮 · 深度托管": "100 · Profondo",
+    "自定义轮次上限": "Limite round personalizzato",
+    "应用": "Applica",
+    "默认": "Predef.",
+    "适合常规浏览、查询与单步操作，稳健省 Token": "Ideale per navigazione ordinaria, ricerche e azioni singole risparmiando token",
+    "适合多页面跳转、批量填表与完整发帖流程": "Adatto a più pagine, compilazione moduli e pubblicazione completa",
+    "适合长链路运营、多窗口协同与连续素材处理": "Pensato per flussi lunghi, più finestre e gestione media continua",
+    "深度长任务托管上限，连续失败仍会自动熔断保护": "Limite massimo per attività lunghe autonome; protezione errori sempre attiva",
+    "自定义 (5–100)": "Personalizzato (5–100)",
+    "继续执行": "Continua",
+    "调高轮次上限": "Aumenta limite",
+    "单轮最大工具执行轮次需为 5–100 之间的整数": "Il limite di round deve essere un intero tra 5 e 100",
+    "保存轮次上限失败": "Impossibile salvare il limite di round"
   },
   "tpl": [
     [
@@ -7969,6 +7987,18 @@
     [
       "统一设置已选 ${X} 个环境下次打开时的启动页面",
       "Set startup page on next launch for ${1} selected profiles"
+    ],
+    [
+      "单轮工具上限：${X} 轮（点击调整）",
+      "Limite per turno: ${1} round (clicca per modificare)"
+    ],
+    [
+      "已将单轮最大工具执行轮次调整为 ${X} 轮",
+      "Limite massimo di round aggiornato a ${1}"
+    ],
+    [
+      "已达单轮工具上限（${X} 轮），可直接一键继续或调高轮次上限。",
+      "Raggiunto il limite del turno (${1} round). Continua subito o aumenta il limite."
     ]
   ]
 }

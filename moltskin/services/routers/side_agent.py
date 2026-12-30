@@ -312,6 +312,14 @@ def chat_side_agent_stream(payload: dict[str, Any]):
     raw_eps = payload.get("attached_endpoints")
     attached_endpoints = [x for x in raw_eps if isinstance(x, dict)] if isinstance(raw_eps, list) else None
     workspace = str(payload.get("workspace") or "").strip()[:32]
+    max_tool_rounds: int | None = None
+    if "max_tool_rounds" in payload and payload["max_tool_rounds"] is not None:
+        from ..core.agent_providers import normalize_max_tool_rounds
+
+        try:
+            max_tool_rounds = normalize_max_tool_rounds(payload["max_tool_rounds"], strict=True)
+        except ValueError as exc:
+            raise HTTPException(422, detail={"code": "INVALID_MAX_TOOL_ROUNDS", "message": str(exc)}) from exc
     return StreamingResponse(
         side_agent.orchestrator.stream_user_turn(
             user_message=message,
@@ -319,6 +327,7 @@ def chat_side_agent_stream(payload: dict[str, Any]):
             mode=mode,
             input_mode=input_mode,
             model=model,
+            max_tool_rounds=max_tool_rounds,
             pinned_profile_ids=pinned,
             attached_endpoints=attached_endpoints,
             attached_media=attached_media,

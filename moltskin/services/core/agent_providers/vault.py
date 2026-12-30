@@ -13,9 +13,11 @@ from .catalog import (
     AGENT_MODES,
     AGENT_PROVIDERS,
     DEEPSEEK_MODELS,
+    DEFAULT_MAX_TOOL_ROUNDS,
     PROVIDER_PRESETS,
     SETTING_API_KEY,
     SETTING_INPUT_MODE,
+    SETTING_MAX_TOOL_ROUNDS,
     SETTING_MODE,
     SETTING_MODEL,
     SETTING_PROVIDER,
@@ -32,6 +34,7 @@ from .catalog import (
     _is_user_custom_provider_id,
     _mask_secret,
     _vault_locked,
+    normalize_max_tool_rounds,
 )
 
 
@@ -214,7 +217,8 @@ def active_provider_base_url() -> str:
 def _read_agent_config() -> tuple[dict[str, Any], dict[str, str]]:
     settings = db.get_settings({
         SETTING_PROVIDER_VAULT: {}, SETTING_PROVIDER: "deepseek", SETTING_MODE: "confirm_account",
-        SETTING_INPUT_MODE: "auto", SETTING_MODEL: "deepseek-chat", SETTING_API_KEY: "",
+        SETTING_INPUT_MODE: "auto", SETTING_MAX_TOOL_ROUNDS: DEFAULT_MAX_TOOL_ROUNDS,
+        SETTING_MODEL: "deepseek-chat", SETTING_API_KEY: "",
     })
     provider_id, vault = _active_provider(settings)
     all_metas = _all_provider_metas(vault)
@@ -224,6 +228,7 @@ def _read_agent_config() -> tuple[dict[str, Any], dict[str, str]]:
     input_mode = str(settings[SETTING_INPUT_MODE] or "auto")
     if input_mode not in AGENT_INPUT_MODES:
         input_mode = "auto"
+    max_tool_rounds = normalize_max_tool_rounds(settings.get(SETTING_MAX_TOOL_ROUNDS), default=DEFAULT_MAX_TOOL_ROUNDS)
 
     providers_out: list[dict[str, Any]] = []
     keys: dict[str, str] = {}
@@ -313,6 +318,7 @@ def _read_agent_config() -> tuple[dict[str, Any], dict[str, str]]:
         "supports_vision": model_vision_support(provider_id, active_model),
         "mode": mode,
         "input_mode": input_mode,
+        "max_tool_rounds": max_tool_rounds,
         "providers": providers_out,
         "presets": PROVIDER_PRESETS,
     }, keys
@@ -665,4 +671,7 @@ def update_agent_config(payload: dict[str, Any]) -> dict[str, Any]:
         if input_mode not in AGENT_INPUT_MODES:
             raise ValueError(f"不支持的操控模式：{input_mode}")
         db.set_setting(SETTING_INPUT_MODE, input_mode)
+    if "max_tool_rounds" in payload and payload["max_tool_rounds"] is not None:
+        rounds = normalize_max_tool_rounds(payload["max_tool_rounds"], strict=True)
+        db.set_setting(SETTING_MAX_TOOL_ROUNDS, rounds)
     return get_agent_config()

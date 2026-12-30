@@ -1,4 +1,33 @@
-const TOKEN = document.querySelector('meta[name="moltskin-token"]')?.content || "";
+const _META_INJECTED_TOKEN = document.querySelector('meta[name="moltskin-token"]')?.content || "";
+const _HAS_INJECTED_TOKEN = Boolean(_META_INJECTED_TOKEN);
+const _LAN_TOKEN_STORAGE_KEY = "moltskin.api_token";
+let _lanTokenPrompting = false;
+
+function _promptLanApiToken(promptText) {
+  if (_HAS_INJECTED_TOKEN || _lanTokenPrompting) return "";
+  _lanTokenPrompting = true;
+  try {
+    const entered = (window.prompt(promptText) || "").trim();
+    TOKEN = entered;
+    window.__MOLTSKIN_API_TOKEN__ = TOKEN;
+    try {
+      if (TOKEN) localStorage.setItem(_LAN_TOKEN_STORAGE_KEY, TOKEN);
+      else localStorage.removeItem(_LAN_TOKEN_STORAGE_KEY);
+    } catch (_) { /* storage blocked */ }
+    return TOKEN;
+  } finally {
+    _lanTokenPrompting = false;
+  }
+}
+
+let TOKEN = _META_INJECTED_TOKEN;
+if (!TOKEN) {
+  // LAN panel clients never receive an injected master token: ask once, remember locally.
+  try { TOKEN = (localStorage.getItem(_LAN_TOKEN_STORAGE_KEY) || "").trim(); } catch (_) { /* storage blocked */ }
+  if (!TOKEN) {
+    _promptLanApiToken("Enter the Moltskin API token for this server:");
+  }
+}
 const PAGE_VERSION = (
   document.querySelector('meta[name="moltskin-version"]')?.content ||
   document.getElementById("brandVer")?.textContent ||
@@ -407,7 +436,8 @@ function proxyLabel(p) {
       badgeHtml: `<span class="badge badge-direct" title="系统网络">${globeIco}</span>`,
     };
   }
-  const protoShort = (p.proxy.protocol || "http").toLowerCase() === "socks5" ? "S5" : "代";
+  const protoNorm = (p.proxy.protocol || "http").toLowerCase();
+  const protoShort = protoNorm === "socks5" || protoNorm === "socks5-tls" ? "S5" : "代";
   if (!p.proxy.exit_ip) {
     return {
       text: p.proxy.name || "未检测",
@@ -466,9 +496,10 @@ function toast(msg, isErr = false) {
 }
 
 /* ---------------- api ---------------- */
-async function api(path, options = {}) {
+async function api(path, options = {}, _retriedAuth = false) {
   const headers = new Headers(options.headers);
-  if (!headers.has("Authorization")) headers.set("Authorization", "Bearer " + TOKEN);
+  const usedDefaultAuth = !headers.has("Authorization");
+  if (usedDefaultAuth) headers.set("Authorization", "Bearer " + TOKEN);
   if (options.body instanceof FormData) {
     // The browser generates the multipart boundary together with the body.
     headers.delete("Content-Type");
@@ -480,6 +511,15 @@ async function api(path, options = {}) {
     headers,
   });
   syncServerVersion(res.headers?.get?.("X-Moltskin-Version"));
+  if (res.status === 401 && usedDefaultAuth && !_HAS_INJECTED_TOKEN && !_retriedAuth) {
+    try { localStorage.removeItem(_LAN_TOKEN_STORAGE_KEY); } catch (_) { /* storage blocked */ }
+    TOKEN = "";
+    window.__MOLTSKIN_API_TOKEN__ = "";
+    const fresh = _promptLanApiToken("Moltskin API token rejected (401). Enter a valid API token:");
+    if (fresh) {
+      return api(path, options, true);
+    }
+  }
   let body = null;
   try { body = await res.json(); } catch (_) { /* 空响应 */ }
   if (!res.ok || (body && body.error)) {
