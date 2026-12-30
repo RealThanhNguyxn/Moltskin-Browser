@@ -770,6 +770,19 @@ def put_settings(request: Request, payload: dict[str, Any]):
                     "message": "自定义 Widevine CDM 目录无效（需包含 manifest.json 与当前架构的 _platform_specific 动态库）",
                 },
             )
+    if "api_allow_lan" in payload:
+        raw_lan = payload["api_allow_lan"]
+        if isinstance(raw_lan, bool):
+            payload["api_allow_lan"] = raw_lan
+        elif isinstance(raw_lan, int) and raw_lan in (0, 1):
+            payload["api_allow_lan"] = bool(raw_lan)
+        elif isinstance(raw_lan, str) and raw_lan.strip().lower() in ("true", "1", "yes", "on", "false", "0", "no", "off"):
+            payload["api_allow_lan"] = raw_lan.strip().lower() in ("true", "1", "yes", "on")
+        else:
+            raise HTTPException(
+                422,
+                detail={"code": "INVALID_API_ALLOW_LAN", "message": "api_allow_lan 必须为布尔值（true / false）"},
+            )
     allowed = set(config.DEFAULTS)
     for key, value in payload.items():
         if key in allowed:

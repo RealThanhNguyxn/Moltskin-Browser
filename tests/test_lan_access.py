@@ -73,3 +73,39 @@ def test_master_token_never_injected_for_lan_clients():
     assert _is_loopback_client(_Req("192.168.63.50")) is False
     assert _is_loopback_client(_Req("10.0.0.8")) is False
     assert _is_loopback_client(_Req("127.0.0.1")) is True
+
+
+def test_api_allow_lan_strict_boolean_coercion_and_fail_closed():
+    db.init_db()
+    # Direct raw string "false" in DB must NEVER evaluate truthy via bool("false").
+    db.set_setting("api_allow_lan", "false")
+    assert security._lan_api_allowed() is False
+    db.set_setting("api_allow_lan", "0")
+    assert security._lan_api_allowed() is False
+    db.set_setting("api_allow_lan", "true")
+    assert security._lan_api_allowed() is True
+
+    with TestClient(main.app) as client:
+        auth = {"Host": "127.0.0.1:8765", "Authorization": f"Bearer {security.get_token()}"}
+        r_false = client.put("/api/v1/settings", headers=auth, json={"api_allow_lan": "false"})
+        assert r_false.status_code == 200
+        assert r_false.json()["data"]["api_allow_lan"] is False
+        assert client.get("/", headers=_headers(LAN_HOST)).status_code == 403
+
+        r_bad = client.put("/api/v1/settings", headers=auth, json={"api_allow_lan": "maybe"})
+        assert r_bad.status_code == 422
+        assert r_bad.json()["error"]["code"] == "INVALID_API_ALLOW_LAN"
+
+        r_true = client.put("/api/v1/settings", headers=auth, json={"api_allow_lan": True})
+        assert r_true.status_code == 200
+        assert r_true.json()["data"]["api_allow_lan"] is True
+        assert client.get("/", headers=_headers(LAN_HOST)).status_code == 200
+
+
+def test_core_js_clears_stored_lan_token_on_401():
+    from pathlib import Path
+
+    core_js = (Path(__file__).resolve().parents[1] / "web/js/core.js").read_text(encoding="utf-8")
+    assert 'localStorage.removeItem(_LAN_TOKEN_STORAGE_KEY)' in core_js
+    assert 'res.status === 401' in core_js
+

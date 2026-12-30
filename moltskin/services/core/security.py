@@ -1122,9 +1122,16 @@ def _is_private_ip(hostname: str) -> bool:
 def _lan_api_allowed() -> bool:
     """True when the operator opted into LAN access via the api_allow_lan setting (fail closed)."""
     try:
-        return bool(db.get_setting("api_allow_lan", False))
+        raw = db.get_setting("api_allow_lan", False)
     except Exception:  # noqa: BLE001 - settings unavailable during early startup
         return False
+    if isinstance(raw, bool):
+        return raw
+    if isinstance(raw, int):
+        return raw != 0
+    if isinstance(raw, str):
+        return raw.strip().lower() in ("1", "true", "yes", "on")
+    return False
 
 
 def is_allowed_host(host_header: str, *, authenticated_api: bool = False) -> bool:
